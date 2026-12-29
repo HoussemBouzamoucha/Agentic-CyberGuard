@@ -1,0 +1,9 @@
+[server]
+# This computer only: there is no login, and any user can query the whole database.
+address = "localhost"
+
+[client]
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false

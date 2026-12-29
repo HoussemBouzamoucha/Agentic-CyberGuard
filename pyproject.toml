@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "scripts"]
+addopts = "-m 'not live'"
+markers = ["live: needs the RAG service or internet access (run with: pytest -m live)"]
