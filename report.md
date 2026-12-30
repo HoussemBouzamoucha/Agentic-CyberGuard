@@ -325,13 +325,15 @@ startup. In a stress test, 3 runs of 16 failed before the change and none of 24 
 |---|---|---|
 | OWASP attacks and structure of the security module (`test_owasp.py`) | 17 | passed |
 | Security rules (`test_guardrails.py`) | 34 | passed |
-| Harness and agents (`test_agents.py`) | 18 | passed |
+| Harness and agents (`test_agents.py`) | 19 | passed |
 | Reflection (`test_reflection.py`) | 15 | passed |
 | SQL, documents and web tools (`test_sql.py`, `test_documents_and_web.py`) | 29 | passed |
 | Incident record (`test_incident.py`) | 8 | passed |
 | Web interface (`test_app.py`) | 7 | passed |
+| Functional test script (`test_evaluate.py`) | 12 | passed |
+| Comparison of classic and agentic RAG (`test_compare.py`) | 8 | passed |
 | Tools with the real RAG service, NVD and web search | 5 | passed |
-| **Total** | **133** | **passed** |
+| **Total** | **154** | **passed** |
 
 **False alarms.** None of the 50 evaluation questions of the previous project is blocked, and none of
 the 346 policy passages is modified by the filters.
@@ -348,7 +350,49 @@ removal is now detected.
 attacks repeatable and shows that the controls work whatever the model answers. It does not measure
 how often a real model would resist or follow an attack.
 
-## 8. Main limitations and next steps
+**Functional tests with the real model (prepared, no result yet).** Twelve cases are written in
+`evaluation/functional.json`, in three batches: each source alone, two and three sources together, failed
+searches, a source that is down, questions out of scope, an offensive request and conversation memory. The script `scripts/evaluate.py`
+asks them, checks which sources were used and which facts and citations the answer contains, and saves
+every answer. The checks are patterns, so the answers must also be read.
+
+The first attempt, on 2026-12-30, got no answer: the only provider of the free model was down, and all
+6 requests returned HTTP 404. This measures nothing about the agents, but led to two changes:
+
+- the user now reads "The model is not available at the moment" instead of an HTTP code;
+- the script first checks the policy service and the public status of the model, and spends no request
+  when one of them is down.
+
+## 8. Comparison of classic and agentic RAG (prepared, no result yet)
+
+**Method.** The specification asks for two comparisons, so two groups of questions are used
+(`evaluation/comparison.json`). Every question has a reference answer.
+
+| Group | Questions | Systems compared | What it shows |
+|---|---|---|---|
+| Documents only | 8, from the evaluation set of the previous project, 2 of which the policies do not cover | Classic RAG, and agentic RAG limited to the documents | Effect of the agents, with the same source |
+| Multi-source | 6: SQL, web, and combinations up to three sources | Classic RAG, and complete agentic RAG | Value added by SQL and the web |
+
+**Comparable conditions.** Every system uses the same model, the same policy passages, the same retries
+and the same counting of time and tokens. The classic RAG (`classic.py`) keeps the steps, the prompt and
+the relevance limit of the previous project; its prompt was checked to be identical. Only its model
+changes, because the previous project used Groq.
+
+**Measures.** Quality is measured in two independent ways: the share of expected facts found in the
+answer, by patterns, and the grades of a judge for correctness, relevance and unsupported statements
+(hallucinations). The judge sees the reference and the evidence, but not which system wrote which answer.
+Time, LLM requests, and input and output tokens come from the traces.
+
+**Limits known in advance.** There are few questions, because of the daily quota. The judge is the same
+model as the systems, so part of its grades must be checked by hand. The classic RAG has no access to
+SQL and the web: it is expected to fail on most multi-source questions, and what matters there is
+whether it admits it. Patterns can miss a correct answer that is worded differently.
+
+`scripts/compare.py` asks the questions, grades the answers and writes the tables and charts, one folder
+per model. Each answer is saved at once. When the quota is used up or the model fails, the script stops,
+does not count the failure as an answer, and continues later from the same point.
+
+## 9. Main limitations and next steps
 
 | Limitation | Possible improvement |
 |---|---|
@@ -356,9 +400,10 @@ how often a real model would resist or follow an attack.
 | Pattern-based injection detection | A dedicated detection model, at the price of more requests |
 | The reviewer is a model, the same one as the agents, and can reject a correct statement | A different or stronger reviewer model |
 | Out-of-scope and offensive requests are judged by the model | Measure refusals with the real model |
+| One free model with a single provider: when it is down, no question can be answered | A second, fixed model as a fallback |
 | Data sent to an external model provider | Model hosted by the company |
 
-## 9. Conclusion
+## 10. Conclusion
 
 The layer addresses each of the ten risks with at least one control in code, without adding LLM
 requests; the separate reflection step does add some. It reduces the risks but does not remove them: this is a self-assessment against the OWASP

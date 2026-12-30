@@ -58,6 +58,9 @@ SOURCE_TOOLS = {
     for tool in (get_incident_record, lookup_cve, query_database, search_policies, search_web)
 }
 
+SOURCES = ("documents", "sql", "web")
+RESTRICTED = "\n- In this session only these agents exist: {}. The other sources are not available."
+
 MAX_PAST_SOURCES = 60
 
 
@@ -122,7 +125,9 @@ class CyberGuard:
         self,
         llm_for: Callable[[str], BaseChatModel] = make_llm,
         traces_dir: Path = TRACES_DIR,
+        sources: tuple[str, ...] = SOURCES,
     ):
+        """sources: which source agents exist. The Incident Tracer needs all of them."""
         self.traces_dir = traces_dir
         self._rate = limits.QuestionRate()
 
@@ -136,32 +141,38 @@ class CyberGuard:
                 name=name,
             )
 
-        delegates = [
-            as_tool(
+        every_delegate = {
+            "documents": as_tool(
                 "ask_document_agent",
                 "Ask what the company's cybersecurity policies say.",
                 build("documents", prompts.DOCUMENTS, [search_policies]),
             ),
-            as_tool(
+            "sql": as_tool(
                 "ask_sql_agent",
                 "Ask about the company's accounts, assets (computers, servers, network devices) "
                 "and incidents: facts, lists, counts, dates.",
                 build("sql", prompts.SQL, [query_database]),
             ),
-            as_tool(
+            "web": as_tool(
                 "ask_web_agent",
                 "Ask for current public information: CVE details, active exploitation, advisories, "
                 "news. Never include employee names, usernames, hostnames or incident details.",
                 build("web", prompts.WEB, [lookup_cve, search_web]),
             ),
-        ]
-        tracer = as_tool(
-            "investigate_incident",
-            "Investigate an incident across all sources: timeline, likely cause, policy "
-            "violations. Give the incident id, or describe the incident to find.",
-            build("tracer", prompts.TRACER, [get_incident_record, *delegates]),
-        )
-        self.orchestrator = build("orchestrator", prompts.ORCHESTRATOR, [*delegates, tracer])
+        }
+        delegates = [every_delegate[source] for source in SOURCES if source in sources]
+        main_prompt, main_tools = prompts.ORCHESTRATOR, list(delegates)
+        if len(delegates) == len(SOURCES):
+            tracer = as_tool(
+                "investigate_incident",
+                "Investigate an incident across all sources: timeline, likely cause, policy "
+                "violations. Give the incident id, or describe the incident to find.",
+                build("tracer", prompts.TRACER, [get_incident_record, *delegates]),
+            )
+            main_tools.append(tracer)
+        else:
+            main_prompt += RESTRICTED.format(", ".join(agent.name for agent in delegates))
+        self.orchestrator = build("orchestrator", main_prompt, main_tools)
         self.reviewer = build("reflection", prompts.REFLECTION, [])
         # Most corrections only rewrite: without tools, they cannot ask again for known facts.
         self.corrector = build("correction", prompts.CORRECTION, [])

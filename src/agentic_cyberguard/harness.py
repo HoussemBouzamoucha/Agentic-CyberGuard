@@ -116,6 +116,8 @@ def _explain(error: Exception) -> tuple[str, bool]:
         return "The model service did not answer in time.", True
     if isinstance(error, openai.InternalServerError):
         return "The model service is unavailable.", True
+    if isinstance(error, openai.NotFoundError):  # also when its only provider is down
+        return "The model is not available at the moment. Try again later.", False
     if isinstance(error, openai.APIStatusError):
         return f"The model service refused the request (HTTP {error.status_code}).", False
     # OpenRouter can answer HTTP 200 with an error or no message in the body.

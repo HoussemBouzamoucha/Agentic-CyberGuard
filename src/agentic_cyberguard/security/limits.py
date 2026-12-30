@@ -24,6 +24,8 @@ MAX_AGENT_LLM_CALLS = {
     "tracer": 3,
     "reflection": 2,
     "correction": 2,
+    "classic": 2,
+    "judge": 2,
 }
 MAX_LLM_ATTEMPTS = 2
 MAX_LLM_SECONDS = 75  # one LLM request, whatever the service sends in the meantime

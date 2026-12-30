@@ -173,6 +173,7 @@ def test_temporary_error_is_retried_and_counted(team):
 @pytest.mark.parametrize("kind, status, text, expected", [
     (openai.RateLimitError, 429, "free-models-per-day", "daily request limit"),
     (openai.AuthenticationError, 401, "no", "key"),
+    (openai.NotFoundError, 404, "Provider returned error", "not available at the moment"),
 ])
 def test_permanent_error_is_not_retried(team, kind, status, text, expected):
     guard, _ = team(orchestrator=[http_error(kind, status, text)])

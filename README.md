@@ -97,4 +97,18 @@ Results stop at 50 rows and queries at 3 seconds.
 ```
 pytest            # offline
 pytest -m live    # needs the RAG service and internet access
+python scripts/evaluate.py 1    # functional tests, batch 1, 2 or 3, with the real model
 ```
+
+The functional tests use about 25 of the daily LLM requests per batch. Their questions are in
+`evaluation/functional.json` and the answers are saved in `evaluation/results/`.
+
+## Comparison with the classic RAG
+
+```
+python scripts/compare.py run       # about 100 LLM requests, can continue on another day
+python scripts/compare.py judge     # 14 requests
+python scripts/compare.py report    # tables and charts in evaluation/comparison/<model>/
+```
+
+Both scripts use the model named by `LLM_MODEL` in `.env`. They need the policy service.

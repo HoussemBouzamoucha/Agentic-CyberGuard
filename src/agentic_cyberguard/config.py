@@ -31,6 +31,9 @@ API_KEY_NAMES = {
     # Steps of the orchestrator's own work, so they use its key.
     "reflection": "CyberGuardOrchestrator",
     "correction": "CyberGuardOrchestrator",
+    # Only for the comparison (scripts/compare.py): the least used keys.
+    "classic": "Document_Agent",
+    "judge": "Incident_Tracer",
 }
 
 HISTORY_TURNS = 3  # earlier questions the orchestrator remembers
