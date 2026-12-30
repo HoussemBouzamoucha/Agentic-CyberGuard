@@ -3,7 +3,7 @@
 This document is extended as the project advances. Sections 1 to 4 explain the security layer, based on
 the OWASP Top 10 for LLM Applications 2026: the risks, the controls and what they do not cover
 (`SECURITY.md` is the short reference version). Section 5 covers reflection, section 6 the web
-interface, section 7 the MCP server, and section 8 the tests.
+interface, section 7 the MCP server, section 8 the tests, and section 9 the second architecture.
 
 ## 1. Why the agents need their own protection
 
@@ -354,16 +354,16 @@ refused. The server has not been tried in Claude Desktop yet.
 |---|---|---|
 | OWASP attacks and structure of the security module (`test_owasp.py`) | 17 | passed |
 | Security rules (`test_guardrails.py`) | 34 | passed |
-| Harness and agents (`test_agents.py`) | 19 | passed |
+| Harness and agents (`test_agents.py`) | 23 | passed |
 | Reflection (`test_reflection.py`) | 15 | passed |
-| SQL, documents and web tools (`test_sql.py`, `test_documents_and_web.py`) | 29 | passed |
+| SQL, documents and web tools (`test_sql.py`, `test_documents_and_web.py`) | 30 | passed |
 | Incident record (`test_incident.py`) | 8 | passed |
-| Web interface (`test_app.py`) | 7 | passed |
+| Web interface (`test_app.py`) | 8 | passed |
 | Functional test script (`test_evaluate.py`) | 12 | passed |
 | Comparison of classic and agentic RAG (`test_compare.py`) | 8 | passed |
 | Tools with the real RAG service, NVD and web search | 5 | passed |
 | MCP server (`test_mcp.py`) | 12 | passed |
-| **Total** | **166** | **passed** |
+| **Total** | **172** | **passed** |
 
 **False alarms.** None of the 50 evaluation questions of the previous project is blocked, and none of
 the 346 policy passages is modified by the filters.
@@ -371,6 +371,10 @@ the 346 policy passages is modified by the filters.
 **Defect found by the tests.** A secret was removed from the text of a result, but remained in the
 details of the source, which are shown to the user and kept in memory. This was corrected, and a test
 now covers it.
+
+**Unreliable web search.** The live web test failed twice on 30 December with "no result", then passed.
+Measured on 9 searches, one wrongly returned nothing, and the same query worked later. An agent would
+have reported that the web had no information. An empty search is now tried a second time.
 
 **Coverage check.** Each of the 23 controls was removed in turn, and the tests were run again. This first
 showed that one control had no test and that another made its test hang; both tests were corrected. Every
@@ -393,7 +397,36 @@ The first attempt, on 2026-12-30, got no answer: the only provider of the free m
 - the script first checks the policy service and the public status of the model, and spends no request
   when one of them is down.
 
-## 9. Comparison of classic and agentic RAG (prepared, no result yet)
+## 9. Second architecture: a single agent (bonus)
+
+**What changes.** The specification proposes a single agent or a team. The project uses a team; the
+single agent was added to compare them (`CyberGuard(architecture="single")`).
+
+```
+Team:          question -> orchestrator -> document, SQL, web agents, Incident Tracer -> review -> secure
+Single agent:  question -> one agent with the five source tools                       -> review -> secure
+```
+
+Only the part that writes the draft differs. The tools, the model, the review, the correction, the
+guardrails and the memory are the same code, so a difference in the results comes from the architecture.
+
+| | Team of agents | Single agent |
+|---|---|---|
+| Instructions | One short prompt per role | One longer prompt with every rule |
+| Context | Each agent reads only its own source; the orchestrator reads summaries | One context receives every raw result |
+| Requests expected | More: each delegation needs at least two | Fewer |
+| Risk of a lost detail | In the summaries passed between agents | In a long context |
+| Least privilege | One source per agent | Every source in one agent |
+| Limit of LLM requests | 3 per agent | 6 |
+
+These are expectations from the design, not results. On least privilege, the difference is certain: an
+instruction hidden in a web page reaches the agent that can also query the database. The guardrails still
+apply, among them the refusal of internal names in web searches.
+
+**Checked with a scripted model:** the single agent uses the sources itself, is reviewed, can search again
+to correct an answer, and stops at its limit. The comparison with the real model is part of section 10.
+
+## 10. Comparison of classic and agentic RAG (prepared, no result yet)
 
 **Method.** The specification asks for two comparisons, so two groups of questions are used
 (`evaluation/comparison.json`). Every question has a reference answer.
@@ -401,7 +434,7 @@ The first attempt, on 2026-12-30, got no answer: the only provider of the free m
 | Group | Questions | Systems compared | What it shows |
 |---|---|---|---|
 | Documents only | 8, from the evaluation set of the previous project, 2 of which the policies do not cover | Classic RAG, and agentic RAG limited to the documents | Effect of the agents, with the same source |
-| Multi-source | 6: SQL, web, and combinations up to three sources | Classic RAG, and complete agentic RAG | Value added by SQL and the web |
+| Multi-source | 6: SQL, web, and combinations up to three sources | Classic RAG, team of agents, and single agent | Value added by SQL and the web; effect of the architecture |
 
 **Comparable conditions.** Every system uses the same model, the same policy passages, the same retries
 and the same counting of time and tokens. The classic RAG (`classic.py`) keeps the steps, the prompt and
@@ -422,7 +455,7 @@ whether it admits it. Patterns can miss a correct answer that is worded differen
 per model. Each answer is saved at once. When the quota is used up or the model fails, the script stops,
 does not count the failure as an answer, and continues later from the same point.
 
-## 10. Main limitations and next steps
+## 11. Main limitations and next steps
 
 | Limitation | Possible improvement |
 |---|---|
@@ -433,7 +466,7 @@ does not count the failure as an answer, and continues later from the same point
 | One free model with a single provider: when it is down, no question can be answered | A second, fixed model as a fallback |
 | Data sent to an external model provider | Model hosted by the company |
 
-## 11. Conclusion
+## 12. Conclusion
 
 The layer addresses each of the ten risks with at least one control in code, without adding LLM
 requests; the separate reflection step does add some. It reduces the risks but does not remove them: this is a self-assessment against the OWASP

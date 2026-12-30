@@ -17,6 +17,10 @@ done. Functional tests and the comparison with the classic RAG are ready, result
 
 All agents use the same model (`LLM_MODEL`) through OpenRouter, each with its own key.
 
+**Second architecture.** `CyberGuard(architecture="single")` replaces the team with one agent that has
+the five source tools. The review, the guardrails and the memory are the same. Choose it in the page, or
+add `--single` to `scripts/ask.py` and `scripts/evaluate.py`.
+
 ## Reflection
 
 ```
@@ -126,7 +130,7 @@ The functional tests use about 25 of the daily LLM requests per batch. Their que
 ## Comparison with the classic RAG
 
 ```
-python scripts/compare.py run       # about 100 LLM requests, can continue on another day
+python scripts/compare.py run       # about 130 LLM requests, can continue on another day
 python scripts/compare.py judge     # 14 requests
 python scripts/compare.py report    # tables and charts in evaluation/comparison/<model>/
 ```

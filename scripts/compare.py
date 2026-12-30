@@ -7,7 +7,8 @@ Classic RAG against agentic RAG, on the questions of evaluation/comparison.json.
 
 Two comparisons:
 - documents:    classic RAG / agentic RAG limited to the documents (same source);
-- multi-source: classic RAG / complete agentic RAG (what SQL and the web add).
+- multi-source: classic RAG / complete agentic RAG (what SQL and the web add), with both
+  architectures: the team of agents and the single agent.
 
 Every answer is saved at once in evaluation/comparison/<model>/, so the work can continue
 another day when the quota is used up, and each model has its own results.
@@ -40,12 +41,14 @@ WORKERS = 3  # questions at the same time, for every system alike
 SYSTEMS = {  # name: (label, color)
     "classic": ("Classic RAG", "#257de0"),
     "agentic-documents": ("Agentic, documents only", "#f47230"),
-    "agentic": ("Agentic, all sources", "#00b894"),
+    "agentic": ("Multi-agent, all sources", "#00b894"),
+    "single": ("Single agent, all sources", "#f2a600"),
 }
 GROUPS = {
     "documents": ("Same source: documents only", ("classic", "agentic-documents")),
-    "multi-source": ("Questions that need SQL or the web", ("classic", "agentic")),
+    "multi-source": ("Questions that need SQL or the web", ("classic", "agentic", "single")),
 }
+LETTERS = "ABC"
 MAX_JUDGE_EVIDENCE = 15_000  # characters, per answer
 
 JUDGE = """You grade the answers of cybersecurity assistants to one question. You receive the question,
@@ -165,7 +168,7 @@ def judge_request(question: dict, given: list[dict]) -> str:
         f"<question>\n{question['question']}\n</question>",
         f"<reference>\n{question['reference']}\n</reference>",
     ]
-    for letter, answer in zip("AB", given):
+    for letter, answer in zip(LETTERS, given):
         evidence = answer["evidence"]
         if len(evidence) > MAX_JUDGE_EVIDENCE:
             evidence = evidence[:MAX_JUDGE_EVIDENCE] + "\n(EVIDENCE CUT HERE)"
@@ -174,8 +177,8 @@ def judge_request(question: dict, given: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
-def parse_grades(text: str) -> dict | None:
-    """The grades of answers A and B, or None when the reply is unusable."""
+def parse_grades(text: str, letters: str) -> dict | None:
+    """The grades of these answers, or None when the reply is unusable."""
     match = re.search(r"\{.*\}", text, re.DOTALL)
     try:
         found = json.loads(match[0]) if match else {}
@@ -185,14 +188,14 @@ def parse_grades(text: str) -> dict | None:
                 "relevance": {0: 0, 1: 1, 2: 2}[found[letter]["relevance"]],
                 "unsupported": [str(quote) for quote in found[letter]["unsupported"]],
             }
-            for letter in "AB"
+            for letter in letters
         }
     except (json.JSONDecodeError, KeyError, TypeError):
         return None
 
 
 def judge(model, folder: Path, traces: Path = TRACES_DIR) -> str | None:
-    """Grade each question once both systems answered it. The judge does not see their names."""
+    """Grade each question once every system answered it. The judge does not see their names."""
     agent = create_agent(model, [], system_prompt=JUDGE, middleware=[Harness("judge")], name="judge")
     available = answers(folder)
     graded = {grade["id"]: grade for grade in load(folder / "grades.jsonl")}
@@ -204,7 +207,8 @@ def judge(model, folder: Path, traces: Path = TRACES_DIR) -> str | None:
         with start_run(f"grade {question['id']}", traces) as current:
             try:
                 request = {"messages": [("user", judge_request(question, given))]}
-                grades = parse_grades(agent.invoke(request)["messages"][-1].text)
+                reply = agent.invoke(request)["messages"][-1].text
+                grades = parse_grades(reply, LETTERS[: len(given)])
             except AgentError as error:
                 if failure := service_failure(current.events):
                     return failure
@@ -213,7 +217,7 @@ def judge(model, folder: Path, traces: Path = TRACES_DIR) -> str | None:
         if grades is None:
             print(f"{question['id']}: unusable grades, run judge again")
             continue
-        by_system = {a["system"]: grades[letter] for letter, a in zip("AB", given)}
+        by_system = {a["system"]: grades[letter] for letter, a in zip(LETTERS, given)}
         save(folder / "grades.jsonl", {"id": question["id"], "judge": LLM_MODEL, "grades": by_system})
         print(question["id"], {s: g["correctness"] for s, g in by_system.items()}, flush=True)
     return None
@@ -223,7 +227,7 @@ def judge(model, folder: Path, traces: Path = TRACES_DIR) -> str | None:
 
 
 def summarise(folder: Path) -> dict[str, dict]:
-    """Averages per comparison, over the questions that both systems answered."""
+    """Averages per comparison, over the questions that every system answered."""
     available = answers(folder)
     grades = {grade["id"]: grade["grades"] for grade in load(folder / "grades.jsonl")}
     summary = {}
@@ -287,7 +291,8 @@ def shown(value: float | None, form: str) -> str:
 
 def chart(title: str, systems: dict[str, dict]) -> str:
     """Horizontal bars, one small panel per measure, each with its own scale."""
-    width, panel, bar, plot = 760, 86, 18, 330
+    width, bar, plot = 760, 18, 330
+    panel = 42 + (bar + 4) * len(systems)
     measures = [m for m in MEASURES if m[0] in CHARTED and all(v[m[0]] is not None for v in systems.values())]
     height = 74 + panel * len(measures)
     out = [
@@ -325,7 +330,7 @@ def chart(title: str, systems: dict[str, dict]) -> str:
                 f"{form.format(values[key])}</text>"
             )
             y += bar + 4
-        out.append(f'<path d="M204 {top + 18}v{2 * bar + 12}" stroke="#c8c8c8"/>')
+        out.append(f'<path d="M204 {top + 18}v{(bar + 4) * len(systems) + 4}" stroke="#c8c8c8"/>')
     return "\n".join([*out, "</svg>\n"])
 
 
@@ -351,7 +356,7 @@ def report(folder: Path) -> Path | None:
             "",
             f"## {title}",
             "",
-            f"{len(found['common'])} of {found['asked']} questions answered by both systems, "
+            f"{len(found['common'])} of {found['asked']} questions answered by every system, "
             f"{found['graded']} graded by the judge.",
             "",
             f"| Average | {' | '.join(labels)} |",
@@ -385,6 +390,7 @@ def main(command: str, only: list[str]) -> None:
             "classic": ClassicRAG(),
             "agentic-documents": CyberGuard(sources=("documents",)),
             "agentic": CyberGuard(),
+            "single": CyberGuard(architecture="single"),
         }
         failure = run(systems, FOLDER, only)
     else:

@@ -1,9 +1,10 @@
 """
-Functional tests with the real model:  python scripts/evaluate.py 1 [case ids]
+Functional tests with the real model:  python scripts/evaluate.py 1 [--single] [case ids]
 
 Runs the cases of one batch of evaluation/functional.json and saves every answer in
 evaluation/results/. The checks are simple patterns: read the answers as well.
-Each case uses about 1 to 9 of the daily requests of the API keys.
+Each case uses about 1 to 9 of the daily requests of the API keys. --single tests the
+single-agent architecture instead of the team.
 """
 
 import json
@@ -80,6 +81,8 @@ def check(turn: dict, answer) -> list[str]:
         return [f"not answered: {answer.text}"]
     problems = []
     used = {e["tool"] for e in answer.events if e.get("tool") in SOURCE_TOOLS}
+    if "get_incident_record" in used:  # another way to read the database
+        used = used - {"get_incident_record"} | {"query_database"}
     missing = set(turn["tools"]) - used
     extra = used - set(turn["tools"]) - set(turn.get("may_use", []))
     if missing:
@@ -124,7 +127,7 @@ def run_case(guard, case: dict) -> dict:
     }
 
 
-def main(batch: int, only: list[str]) -> None:
+def main(batch: int, only: list[str], architecture: str = "multi") -> None:
     cases = [c for c in json.loads(CASES.read_text(encoding="utf-8")) if c["batch"] == batch]
     if only:
         cases = [c for c in cases if c["id"] in only]
@@ -132,14 +135,14 @@ def main(batch: int, only: list[str]) -> None:
         sys.exit("No such case.")
     if reason := unavailable():
         sys.exit(reason)
-    guard = CyberGuard()
+    guard = CyberGuard(architecture=architecture)
     with ThreadPoolExecutor(WORKERS) as pool:
         results = list(pool.map(lambda c: run_case(guard, c), [c for c in cases if not c.get("down")]))
     with policy_service_down():  # after the others, because it affects every question
         results += [run_case(guard, case) for case in cases if case.get("down")]
 
     RESULTS.mkdir(parents=True, exist_ok=True)
-    path = RESULTS / f"{time.strftime('%Y%m%d-%H%M%S')}-batch{batch}.json"
+    path = RESULTS / f"{time.strftime('%Y%m%d-%H%M%S')}-{architecture}-batch{batch}.json"
     path.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     for result in results:
         print(f"\n{'PASS' if result['passed'] else 'FAIL'}  {result['id']}: {result['covers']}")
@@ -162,4 +165,5 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) < 2 or not sys.argv[1].isdigit():
         sys.exit(__doc__)
-    main(int(sys.argv[1]), sys.argv[2:])
+    names = [name for name in sys.argv[2:] if name != "--single"]
+    main(int(sys.argv[1]), names, "single" if "--single" in sys.argv else "multi")

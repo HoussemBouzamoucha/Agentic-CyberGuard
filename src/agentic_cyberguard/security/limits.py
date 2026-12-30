@@ -14,7 +14,7 @@ MAX_MCP_CALLS_PER_MINUTE = 30
 
 # One question, all agents together
 MAX_RUN_LLM_CALLS = 18
-RESERVED_LLM_CALLS = 1  # kept for the orchestrator, so it can always write an answer
+RESERVED_LLM_CALLS = 1  # kept for the main agent, so it can always write an answer
 MAX_RUN_TOOL_CALLS = 20
 MAX_RUN_SECONDS = 420
 
@@ -25,6 +25,7 @@ MAX_AGENT_LLM_CALLS = {
     "sql": 3,
     "web": 3,
     "tracer": 3,
+    "single": 6,  # it does the steps that the other architecture spreads over several agents
     "reflection": 2,
     "correction": 2,
     "classic": 2,
@@ -96,7 +97,7 @@ class Budget:
 
     def use_llm(self, agent: str) -> str | None:
         """Count one LLM request, or say why it is refused."""
-        main = agent == "orchestrator"  # it must always be able to write the answer
+        main = agent in ("orchestrator", "single")  # it must always be able to write the answer
         with self._lock:
             if self.llm_calls >= MAX_RUN_LLM_CALLS - (0 if main else RESERVED_LLM_CALLS):
                 return "The request budget for this question is used up."

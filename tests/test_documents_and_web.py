@@ -85,6 +85,23 @@ def test_live_cve(call):
     assert "PAN-OS" in text and result.data["cisa_exploited_since"]
 
 
+def test_an_empty_web_search_is_tried_twice(call, monkeypatch):
+    replies = [DDGSException("No results found."), [{"title": "t", "href": "https://x.y", "body": "b"}]]
+
+    class Unsteady:
+        def __init__(self, **kwargs): ...
+
+        def text(self, *args, **kwargs):
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    monkeypatch.setattr(web, "DDGS", Unsteady)
+    _, result = call(search_web, query="x")
+    assert result.ok and result.sources and not replies
+
+
 @pytest.mark.live
 def test_live_web(call):
     text, result = call(search_web, query="CVE-2024-3400 PAN-OS advisory")

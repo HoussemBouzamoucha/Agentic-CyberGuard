@@ -1,4 +1,4 @@
-"""Ask the agents in the terminal:  python scripts/ask.py ["one question"]"""
+"""Ask the agents in the terminal:  python scripts/ask.py [--single] ["one question"]"""
 
 import sys
 from pathlib import Path
@@ -27,9 +27,10 @@ def show(answer) -> None:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    guard = CyberGuard()
-    if len(sys.argv) > 1:
-        show(guard.ask(" ".join(sys.argv[1:])))
+    words = [word for word in sys.argv[1:] if word != "--single"]
+    guard = CyberGuard(architecture="single" if "--single" in sys.argv else "multi")
+    if words:
+        show(guard.ask(" ".join(words)))
     else:
         while (question := input("Question (empty to quit): ").strip()):
             show(guard.ask(question))

@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from agentic_cyberguard import harness
-from agentic_cyberguard.agents import ALL_PROMPTS, CyberGuard
+from agentic_cyberguard.agents import ALL_PROMPTS, SOURCE_TOOLS, CyberGuard
 from agentic_cyberguard.config import API_KEY_NAMES
 from agentic_cyberguard.llm import make_llm
 from agentic_cyberguard.security import limits
@@ -101,6 +101,45 @@ def test_two_sources_are_combined_and_traced(team, tmp_path):
     lines = (tmp_path / f"{answer.run_id}.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["kind"] for line in lines] == [event["kind"] for event in answer.events]
     assert {event["agent"] for event in answer.events} >= {"orchestrator", "documents", "sql"}
+
+
+def test_the_single_agent_uses_every_source_itself(tmp_path, team):
+    _, models = team()  # its policy service and settings
+    models["single"].steps = [
+        [("search_policies", {"query": "inactive accounts"}), select("SELECT 1 AS n")[0]],
+        "Rule [account.pdf, p. 3], data [SQL: accounts].",
+    ]
+    guard = CyberGuard(models.__getitem__, tmp_path, architecture="single")
+    answer = guard.ask("Who breaks the rule?")
+    assert answer.ok and answer.review == "passed" and answer.llm_calls == 3
+    assert {source["type"] for source in answer.sources} == {"document", "sql"}
+    assert set(models["single"].offered[0]) == SOURCE_TOOLS
+    assert not models["orchestrator"].seen and not models["sql"].seen
+
+
+def test_the_single_agent_can_search_again_to_correct(tmp_path, team):
+    problem = '{"ok": false, "problems": ["the date is missing"], "search_needed": true}'
+    _, models = team(reflection=[problem])
+    models["single"].steps = [
+        select("SELECT 1 AS n"), "Draft [SQL: accounts].",
+        select("SELECT 2 AS n"), "Corrected [SQL: accounts].",
+    ]  # fmt: skip
+    answer = CyberGuard(models.__getitem__, tmp_path, architecture="single").ask("q")
+    assert answer.review == "corrected" and answer.text.startswith("Corrected")
+    assert len(answer.consulted) == 2
+
+
+def test_the_single_agent_stops_at_its_limit(tmp_path, team):
+    _, models = team()
+    models["single"].steps = [select(f"SELECT {n}") for n in range(5)] + ["Partial [SQL: accounts]."]
+    answer = CyberGuard(models.__getitem__, tmp_path, architecture="single").ask("q")
+    assert answer.ok and models["single"].offered[-1] == []
+
+
+def test_unknown_or_impossible_settings_are_refused(tmp_path):
+    for settings in ({"architecture": "x"}, {"architecture": "single", "sources": ("sql",)}):
+        with pytest.raises(ValueError):
+            CyberGuard(lambda name: None, tmp_path, **settings)
 
 
 def test_tracer_delegates_and_passes_sources_up(team):

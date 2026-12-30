@@ -28,6 +28,7 @@ API_KEY_NAMES = {
     "sql": "SQL_Agent",
     "web": "Web_Agent",
     "tracer": "Incident_Tracer",
+    "single": "Web_Agent",  # the single-agent architecture replaces the five agents above
     # Steps of the orchestrator's own work, so they use its key.
     "reflection": "CyberGuardOrchestrator",
     "correction": "CyberGuardOrchestrator",

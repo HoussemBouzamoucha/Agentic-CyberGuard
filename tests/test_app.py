@@ -33,6 +33,10 @@ class FakeGuard:
     error: Exception | None = None
     answer: dict = {}
     wait: threading.Event | None = None
+    built: list = []
+
+    def __init__(self, architecture):
+        FakeGuard.built.append(architecture)
 
     def ask(self, question, conversation, on_event):
         FakeGuard.asked.append((question, conversation))
@@ -63,6 +67,7 @@ def page(monkeypatch):
     monkeypatch.setattr(agents, "CyberGuard", FakeGuard)
     monkeypatch.setattr(config, "RAG_URL", "http://127.0.0.1:9")
     monkeypatch.setattr(FakeGuard, "asked", [])
+    monkeypatch.setattr(FakeGuard, "built", [])
     for name in config.API_KEY_NAMES.values():
         monkeypatch.setenv(name, "test")
     st.cache_resource.clear()
@@ -103,6 +108,15 @@ def test_the_conversation_keeps_its_id_until_a_new_one_starts(page):
     page.chat_input[0].set_value("three").run()
     first, second, third = (conversation for _, conversation in FakeGuard.asked)
     assert first == second != third
+
+
+def test_changing_the_architecture_starts_a_new_conversation(page):
+    page.chat_input[0].set_value("one").run()
+    page.radio[0].set_value("single").run()
+    assert not page.chat_message
+    page.chat_input[0].set_value("two").run()
+    assert FakeGuard.built == ["multi", "single"]
+    assert FakeGuard.asked[0][1] != FakeGuard.asked[1][1]
 
 
 def test_an_example_asks_its_question(page):

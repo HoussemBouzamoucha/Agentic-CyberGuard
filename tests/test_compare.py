@@ -20,6 +20,7 @@ GRADES = json.dumps(
     {
         "A": {"correctness": 2, "relevance": 2, "unsupported": []},
         "B": {"correctness": 1, "relevance": 2, "unsupported": ["x"]},
+        "C": {"correctness": 0, "relevance": 1, "unsupported": []},
     }
 )
 
@@ -78,6 +79,7 @@ def scripted_systems(classic, team, answers=20):  # noqa: F811
         "classic": classic(["90 days [1]"] * 20),
         "agentic-documents": guard,
         "agentic": guard,
+        "single": guard,
     }
 
 
@@ -88,6 +90,7 @@ def test_run_judge_and_report(classic, team, tmp_path, monkeypatch, capsys):  # 
     assert compare.run(systems, folder, ["q001", "m03"]) is None
     assert set(compare.answers(folder)) == {
         ("q001", "classic"), ("q001", "agentic-documents"), ("m03", "classic"), ("m03", "agentic"),
+        ("m03", "single"),
     }  # fmt: skip
 
     before = (folder / "answers.jsonl").read_text(encoding="utf-8")
@@ -104,7 +107,7 @@ def test_run_judge_and_report(classic, team, tmp_path, monkeypatch, capsys):  # 
     assert compare.judge(model, folder, tmp_path) is None
     assert len(compare.load(folder / "grades.jsonl")) == 2
     for request in model.seen:  # the judge is not told which system wrote which answer
-        assert not re.search("classic|agentic", request[-1].text, re.IGNORECASE)
+        assert not re.search("classic|agentic|single", request[-1].text, re.IGNORECASE)
 
     text = compare.report(folder).read_text(encoding="utf-8")
     assert "1 of 8 questions" in text and "1 of 6 questions" in text and "not graded" not in text

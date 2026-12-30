@@ -1,6 +1,7 @@
 """
 The multi-agent system: an orchestrator, three source agents and the Incident Tracer,
-inside a workflow that reviews every answer.
+inside a workflow that reviews every answer. CyberGuard(architecture="single") replaces the
+team with one agent, to compare the two architectures.
 
     orchestrate -> review -> secure
                       \\-> correct -/     (only when the review finds a problem)
@@ -49,6 +50,7 @@ ALL_PROMPTS = [
     prompts.SQL,
     prompts.WEB,
     prompts.TRACER,
+    prompts.SINGLE,
     prompts.REFLECTION,
     prompts.CORRECTION,
 ]
@@ -126,8 +128,17 @@ class CyberGuard:
         llm_for: Callable[[str], BaseChatModel] = make_llm,
         traces_dir: Path = TRACES_DIR,
         sources: tuple[str, ...] = SOURCES,
+        architecture: str = "multi",
     ):
-        """sources: which source agents exist. The Incident Tracer needs all of them."""
+        """
+        architecture: "multi", an orchestrator and specialised agents, or "single", one agent
+        that uses every source itself.
+        sources: which source agents exist ("multi" only). The Incident Tracer needs them all.
+        """
+        if architecture not in ("multi", "single"):
+            raise ValueError(f"Unknown architecture: {architecture}")
+        if architecture == "single" and tuple(sources) != SOURCES:
+            raise ValueError("The single agent always has every source.")
         self.traces_dir = traces_dir
         self._rate = limits.QuestionRate()
 
@@ -141,6 +152,39 @@ class CyberGuard:
                 name=name,
             )
 
+        if architecture == "single":
+            # Same sources, same review, same guardrails: only who does the work changes.
+            tools = [search_policies, query_database, get_incident_record, lookup_cve, search_web]
+            self.orchestrator = build("single", prompts.SINGLE, tools)
+            searching_corrector = build("single", prompts.CORRECTION, tools)
+        else:
+            self.orchestrator, delegates = self._team(build, sources)
+            searching_corrector = build("correction", prompts.CORRECTION, delegates)
+        self.reviewer = build("reflection", prompts.REFLECTION, [])
+        # Most corrections only rewrite: without tools, they cannot ask again for known facts.
+        self.corrector = build("correction", prompts.CORRECTION, [])
+        self.searching_corrector = searching_corrector
+
+        workflow = StateGraph(State)
+        workflow.add_node("orchestrate", self._orchestrate)
+        workflow.add_node("review", self._review)
+        workflow.add_node("correct", self._correct)
+        workflow.add_node("secure", self._secure)
+        workflow.add_edge(START, "orchestrate")
+        workflow.add_edge("orchestrate", "review")
+        workflow.add_conditional_edges(
+            "review",
+            lambda state: "correct" if state["problems"] else "secure",
+            ["correct", "secure"],
+        )
+        workflow.add_edge("correct", "secure")
+        workflow.add_edge("secure", END)
+        memory = InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=[ToolResult]))
+        self.workflow = workflow.compile(checkpointer=memory)
+
+    @staticmethod
+    def _team(build, sources: tuple[str, ...]):
+        """The orchestrator with its specialised agents, and the source agents alone."""
         every_delegate = {
             "documents": as_tool(
                 "ask_document_agent",
@@ -172,28 +216,7 @@ class CyberGuard:
             main_tools.append(tracer)
         else:
             main_prompt += RESTRICTED.format(", ".join(agent.name for agent in delegates))
-        self.orchestrator = build("orchestrator", main_prompt, main_tools)
-        self.reviewer = build("reflection", prompts.REFLECTION, [])
-        # Most corrections only rewrite: without tools, they cannot ask again for known facts.
-        self.corrector = build("correction", prompts.CORRECTION, [])
-        self.searching_corrector = build("correction", prompts.CORRECTION, delegates)
-
-        workflow = StateGraph(State)
-        workflow.add_node("orchestrate", self._orchestrate)
-        workflow.add_node("review", self._review)
-        workflow.add_node("correct", self._correct)
-        workflow.add_node("secure", self._secure)
-        workflow.add_edge(START, "orchestrate")
-        workflow.add_edge("orchestrate", "review")
-        workflow.add_conditional_edges(
-            "review",
-            lambda state: "correct" if state["problems"] else "secure",
-            ["correct", "secure"],
-        )
-        workflow.add_edge("correct", "secure")
-        workflow.add_edge("secure", END)
-        memory = InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=[ToolResult]))
-        self.workflow = workflow.compile(checkpointer=memory)
+        return build("orchestrator", main_prompt, main_tools), delegates
 
     # --- Steps of the workflow ---
 

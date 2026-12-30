@@ -19,6 +19,14 @@ AGENT_TOOLS = {
         "ask_sql_agent",
         "ask_web_agent",
     },
+    # The other architecture: one agent with every source.
+    "single": {
+        "search_policies",
+        "query_database",
+        "get_incident_record",
+        "lookup_cve",
+        "search_web",
+    },
     "reflection": set(),
     "correction": {"ask_document_agent", "ask_sql_agent", "ask_web_agent"},
     # Clients of the MCP server: the sources, never an agent, which would use the LLM quota.

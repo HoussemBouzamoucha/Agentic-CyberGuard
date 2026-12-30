@@ -28,6 +28,7 @@ NAMES = {
     "sql": "SQL Agent",
     "web": "Web Agent",
     "tracer": "Incident Tracer",
+    "single": "Single agent",
     "reflection": "Reviewer",
     "correction": "Correction",
     "guardrails": "Guardrails",
@@ -43,6 +44,7 @@ ACTIONS = {
     "search_web": "searches the web",
     "lookup_cve": "looks up a CVE",
 }
+ARCHITECTURES = {"multi": "Team of agents", "single": "Single agent"}
 REVIEWS = {
     "passed": "✅ Checked against the sources",
     "corrected": "✏️ Corrected after review",
@@ -86,8 +88,8 @@ class Job:
 
 
 @st.cache_resource(show_spinner="Starting the agents...")
-def load_guard() -> agents.CyberGuard:
-    return agents.CyberGuard()
+def load_guard(architecture: str) -> agents.CyberGuard:
+    return agents.CyberGuard(architecture=architecture)
 
 
 @st.cache_data(ttl=15, show_spinner=False)
@@ -210,6 +212,14 @@ def new_conversation() -> None:
 def sidebar(busy: bool) -> None:
     with st.sidebar:
         st.button("New conversation", on_click=new_conversation, disabled=busy, width="stretch")
+        st.radio(
+            "Architecture",
+            ARCHITECTURES,
+            format_func=ARCHITECTURES.get,
+            key="architecture",
+            on_change=new_conversation,  # each architecture has its own memory
+            disabled=busy,
+        )
         st.subheader("Examples")
         for label, question in EXAMPLES.items():
             if st.button(label, help=question, disabled=busy, width="stretch"):
@@ -264,7 +274,7 @@ typed = st.chat_input(
 )
 asked = typed or state.pop("asked", None)
 if asked and job is None:
-    state.job = Job(load_guard(), asked, state.conversation)
+    state.job = Job(load_guard(state.architecture), asked, state.conversation)
     st.rerun()
 
 if error := state.pop("error", ""):
