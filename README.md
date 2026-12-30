@@ -104,8 +104,10 @@ reachable only from this computer. To use the terminal instead: `python scripts/
 
 ```
 docker build -t cyberguard-rag .
-docker run -p 8000:8000 cyberguard-rag
+docker run -p 127.0.0.1:8000:8000 cyberguard-rag
 ```
+
+The service needs about a minute to start. Check it at <http://localhost:8000/health>.
 
 ## Database
 

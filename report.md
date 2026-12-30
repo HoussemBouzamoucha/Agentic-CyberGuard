@@ -376,6 +376,11 @@ now covers it.
 Measured on 9 searches, one wrongly returned nothing, and the same query worked later. An agent would
 have reported that the web had no information. An empty search is now tried a second time.
 
+**Docker image of the policy service.** The image was built from a clean copy of the previous project,
+without the local files, as someone who clones it would do. It was compared with the service run directly,
+on the 50 evaluation questions: same passages, same text and same scores, and every passage has a trusted
+fingerprint. It starts in about 50 seconds and uses about 510 MB of memory. It needs no API key.
+
 **Coverage check.** Each of the 23 controls was removed in turn, and the tests were run again. This first
 showed that one control had no test and that another made its test hang; both tests were corrected. Every
 removal is now detected.
