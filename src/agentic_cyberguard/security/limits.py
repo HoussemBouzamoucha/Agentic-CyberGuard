@@ -9,6 +9,9 @@ from collections import deque
 MAX_QUESTION_CHARS = 2000
 MAX_QUESTIONS_PER_MINUTE = 10
 
+# MCP server
+MAX_MCP_CALLS_PER_MINUTE = 30
+
 # One question, all agents together
 MAX_RUN_LLM_CALLS = 18
 RESERVED_LLM_CALLS = 1  # kept for the orchestrator, so it can always write an answer
@@ -48,6 +51,10 @@ MAX_SQL_VALUE_BYTES = 1_000_000
 class QuestionRate:
     """Counts the questions of the last minute."""
 
+    @property
+    def maximum(self) -> int:
+        return MAX_QUESTIONS_PER_MINUTE
+
     def __init__(self):
         self._recent: deque[float] = deque()
         self._lock = threading.Lock()
@@ -57,10 +64,21 @@ class QuestionRate:
         with self._lock:
             while self._recent and now - self._recent[0] > 60:
                 self._recent.popleft()
-            if len(self._recent) >= MAX_QUESTIONS_PER_MINUTE:
+            if len(self._recent) >= self.maximum:
                 return False
             self._recent.append(now)
             return True
+
+
+class ToolRate(QuestionRate):
+    """Counts the tool calls of the last minute. An MCP client has no question to count them by."""
+
+    @property
+    def maximum(self) -> int:
+        return MAX_MCP_CALLS_PER_MINUTE
+
+    def use_tool(self) -> bool:
+        return self.allow()
 
 
 class Budget:

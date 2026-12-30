@@ -2,8 +2,8 @@
 
 Agentic RAG over three sources: security policies, a company database and the web.
 
-**Status:** database, tools, harness, agents, security layer, reflection and web interface done.
-Functional tests with the real model and benchmark to come.
+**Status:** database, tools, harness, agents, security layer, reflection, web interface and MCP server
+done. Functional tests and the comparison with the classic RAG are ready, results to come.
 
 ## Agents
 
@@ -60,6 +60,26 @@ its tests and what remains; [report.md](report.md) explains them in detail.
 
 Each tool returns text for the LLM and a `ToolResult` (status, sources, data, duration) for tracing.
 Expected failures come back as `ERROR: ...` text, so an agent can react to them.
+
+## MCP server
+
+`scripts/mcp_server.py` gives the five tools above to any MCP client (Claude Desktop, Claude Code, an
+IDE), over stdio. The client uses its own LLM, so no OpenRouter key is needed. Calls pass the same
+guardrails as those of the agents. Client configuration, with the real path of the project:
+
+```json
+{
+  "mcpServers": {
+    "cyberguard": {
+      "command": "C:\\path\\to\\AgenticCyberGuard\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\path\\to\\AgenticCyberGuard\\scripts\\mcp_server.py"]
+    }
+  }
+}
+```
+
+The client's LLM reads what the tools return, including the content of the database.
+`search_policies` needs the policy service (see Setup).
 
 ## Setup
 

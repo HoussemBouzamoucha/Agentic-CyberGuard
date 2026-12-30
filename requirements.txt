@@ -6,6 +6,9 @@ httpx==0.29.0
 ddgs==9.16.3
 python-dotenv==1.2.5
 
+# MCP server
+mcp==2.4.1
+
 # Interface
 streamlit==1.69.0
 

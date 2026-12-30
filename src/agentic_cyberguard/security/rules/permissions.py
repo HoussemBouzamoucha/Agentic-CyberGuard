@@ -21,6 +21,14 @@ AGENT_TOOLS = {
     },
     "reflection": set(),
     "correction": {"ask_document_agent", "ask_sql_agent", "ask_web_agent"},
+    # Clients of the MCP server: the sources, never an agent, which would use the LLM quota.
+    "mcp": {
+        "search_policies",
+        "query_database",
+        "get_incident_record",
+        "lookup_cve",
+        "search_web",
+    },
 }
 
 

@@ -3,7 +3,7 @@
 This document is extended as the project advances. Sections 1 to 4 explain the security layer, based on
 the OWASP Top 10 for LLM Applications 2026: the risks, the controls and what they do not cover
 (`SECURITY.md` is the short reference version). Section 5 covers reflection, section 6 the web
-interface, and section 7 the tests.
+interface, section 7 the MCP server, and section 8 the tests.
 
 ## 1. Why the agents need their own protection
 
@@ -319,7 +319,36 @@ fail ("dictionary changed size during iteration"), for example with two browser 
 a description of the model on first use, which is not safe between threads. It is now prepared at
 startup. In a stress test, 3 runs of 16 failed before the change and none of 24 after it.
 
-## 7. Tests
+## 7. MCP server (bonus)
+
+**Purpose.** The Model Context Protocol (MCP) is a standard way to give tools to an LLM application.
+With `scripts/mcp_server.py`, any compatible client, such as Claude Desktop or an IDE, can use the
+sources of the project without its interface or its agents.
+
+| Tool | Source |
+|---|---|
+| `search_policies` | Security policies |
+| `query_database` | Company database, read-only; the description contains the schema |
+| `get_incident_record` | Complete record of one incident |
+| `lookup_cve`, `search_web` | Public information |
+
+**Design.**
+
+- *No agent is exposed*, only the source tools. A client already has its own LLM, and one question to
+  the agents would use several of the 50 daily requests of a key.
+- *Same tools, same guardrails.* The server only translates between MCP and the existing tools. The
+  allowlist, the size of requests, the cleaning of results and the read-only database apply. A limit of
+  30 calls per minute replaces the limit per question, which has no meaning here.
+- *Failures are MCP errors*, so the client's LLM knows that it received no result.
+- *Local only.* The client starts the server on the same computer (stdio); no network port is opened.
+
+**Result.** A real MCP client started the server as a separate process and called the five tools on the
+real sources: all answered. A request to modify the database and a web search with an employee name were
+refused. The server has not been tried in Claude Desktop yet.
+
+**Limit.** What the tools return, including the database, is sent to the LLM of the client.
+
+## 8. Tests
 
 | Test group | Tests | Result |
 |---|---|---|
@@ -333,7 +362,8 @@ startup. In a stress test, 3 runs of 16 failed before the change and none of 24 
 | Functional test script (`test_evaluate.py`) | 12 | passed |
 | Comparison of classic and agentic RAG (`test_compare.py`) | 8 | passed |
 | Tools with the real RAG service, NVD and web search | 5 | passed |
-| **Total** | **154** | **passed** |
+| MCP server (`test_mcp.py`) | 12 | passed |
+| **Total** | **166** | **passed** |
 
 **False alarms.** None of the 50 evaluation questions of the previous project is blocked, and none of
 the 346 policy passages is modified by the filters.
@@ -363,7 +393,7 @@ The first attempt, on 2026-12-30, got no answer: the only provider of the free m
 - the script first checks the policy service and the public status of the model, and spends no request
   when one of them is down.
 
-## 8. Comparison of classic and agentic RAG (prepared, no result yet)
+## 9. Comparison of classic and agentic RAG (prepared, no result yet)
 
 **Method.** The specification asks for two comparisons, so two groups of questions are used
 (`evaluation/comparison.json`). Every question has a reference answer.
@@ -392,7 +422,7 @@ whether it admits it. Patterns can miss a correct answer that is worded differen
 per model. Each answer is saved at once. When the quota is used up or the model fails, the script stops,
 does not count the failure as an answer, and continues later from the same point.
 
-## 9. Main limitations and next steps
+## 10. Main limitations and next steps
 
 | Limitation | Possible improvement |
 |---|---|
@@ -403,7 +433,7 @@ does not count the failure as an answer, and continues later from the same point
 | One free model with a single provider: when it is down, no question can be answered | A second, fixed model as a fallback |
 | Data sent to an external model provider | Model hosted by the company |
 
-## 10. Conclusion
+## 11. Conclusion
 
 The layer addresses each of the ten risks with at least one control in code, without adding LLM
 requests; the separate reflection step does add some. It reduces the risks but does not remove them: this is a self-assessment against the OWASP
