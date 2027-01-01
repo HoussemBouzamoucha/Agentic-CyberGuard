@@ -19,7 +19,7 @@ AGENT_TOOLS = {
         "ask_sql_agent",
         "ask_web_agent",
     },
-    # The other architecture: one agent with every source.
+    # one agent architecture: one agent with every source.
     "single": {
         "search_policies",
         "query_database",
