@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="418" viewBox="0 0 760 418" font-family="system-ui, Segoe UI, sans-serif" font-size="13">
+<title>Same source: documents only</title>
+<rect width="760" height="418" fill="#ffffff"/>
+<text x="24" y="30" font-size="16" font-weight="600" fill="#191919">Same source: documents only</text>
+<rect x="24" y="44" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42" y="55" fill="#666666">Classic RAG</text>
+<rect x="152" y="44" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="170" y="55" fill="#666666">Agentic, documents only</text>
+<text x="24" y="88" font-weight="600" fill="#191919">Expected facts present</text>
+<text x="196" y="112" text-anchor="end" fill="#666666">Classic RAG</text>
+<path d="M204 98h284.8a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-284.8z" fill="#257de0"/>
+<text x="500.8" y="112" fill="#191919">88 %</text>
+<text x="196" y="134" text-anchor="end" fill="#666666">Agentic, documents only</text>
+<path d="M204 120h284.8a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-284.8z" fill="#f47230"/>
+<text x="500.8" y="134" fill="#191919">88 %</text>
+<path d="M204 94v48" stroke="#c8c8c8"/>
+<text x="24" y="174" font-weight="600" fill="#191919">Time per question</text>
+<text x="196" y="198" text-anchor="end" fill="#666666">Classic RAG</text>
+<path d="M204 184h130.5a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-130.5z" fill="#257de0"/>
+<text x="346.5" y="198" fill="#191919">15.3 s</text>
+<text x="196" y="220" text-anchor="end" fill="#666666">Agentic, documents only</text>
+<path d="M204 206h326.0a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-326.0z" fill="#f47230"/>
+<text x="542.0" y="220" fill="#191919">37.5 s</text>
+<path d="M204 180v48" stroke="#c8c8c8"/>
+<text x="24" y="260" font-weight="600" fill="#191919">LLM requests per question</text>
+<text x="196" y="284" text-anchor="end" fill="#666666">Classic RAG</text>
+<path d="M204 270h46.8a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-46.8z" fill="#257de0"/>
+<text x="262.8" y="284" fill="#191919">1.0</text>
+<text x="196" y="306" text-anchor="end" fill="#666666">Agentic, documents only</text>
+<path d="M204 292h326.0a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-326.0z" fill="#f47230"/>
+<text x="542.0" y="306" fill="#191919">6.5</text>
+<path d="M204 266v48" stroke="#c8c8c8"/>
+<text x="24" y="346" font-weight="600" fill="#191919">Input tokens per question</text>
+<text x="196" y="370" text-anchor="end" fill="#666666">Classic RAG</text>
+<path d="M204 356h54.9a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-54.9z" fill="#257de0"/>
+<text x="270.9" y="370" fill="#191919">1,090</text>
+<text x="196" y="392" text-anchor="end" fill="#666666">Agentic, documents only</text>
+<path d="M204 378h326.0a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-326.0z" fill="#f47230"/>
+<text x="542.0" y="392" fill="#191919">6,107</text>
+<path d="M204 352v48" stroke="#c8c8c8"/>
+</svg>

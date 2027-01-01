@@ -1,0 +1,45 @@
+[
+ {
+  "id": "three-sources",
+  "covers": "documents, SQL and web together",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": false,
+  "turns": [
+   {
+    "question": "Incident INC-008 exposed supplier contracts. Which CVE is recorded for it, is that CVE actively exploited, and what do our policies require us to do towards the suppliers?",
+    "problems": [
+     "missing in the answer: \\[SQL: ",
+     "missing in the answer: https://nvd"
+    ],
+    "answer": "**CVE recorded for INC-008:** CVE-2023-34362 – a critical SQL-injection vulnerability in MOVEit Transfer 2023.0.  \n\n**Active exploitation:** Yes. The vulnerability is listed in the CISA Known Exploited Vulnerabilities catalog (added 2023-06-02) and was actively exploited in this incident.  \n\n**Policy requirements toward suppliers:** Company policy mandates **immediate notification** of affected third parties when their private or proprietary information is exposed. Specifically:  \n- “If an information systems security breach at Company X causes private or proprietary third party information to be exposed, then these same third parties must be notified immediately so that they can take appropriate action.”  \n- “If a verifiable information systems security problem … has caused third party private or confidential information to be exposed to unauthorized persons, these third parties must be immediately informed about the situation.”  \n[Incident_Response/incident-reporting-and-response-policy.pdf, p. 6]  \n\n**Status in this incident:** Supplier contracts were included in the 4.2 GB exfiltrated data, but **supplier notification is not recorded** in the incident record, constituting a policy violation.",
+    "review": "passed",
+    "warnings": [],
+    "failed_steps": 0,
+    "seconds": 98.33,
+    "llm_calls": 11,
+    "tokens": 23459,
+    "trace": "20270101-165634-876900"
+   }
+  ]
+ },
+ {
+  "id": "service-down",
+  "covers": "error of a source",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": true,
+  "turns": [
+   {
+    "question": "How many previous passwords must the password history contain?",
+    "problems": [],
+    "answer": "I cannot retrieve the company's password policy at this time because the policy search service is unreachable. I'm unable to tell you how many previous passwords the password history must contain.",
+    "review": "skipped",
+    "warnings": [],
+    "failed_steps": 4,
+    "seconds": 28.92,
+    "llm_calls": 9,
+    "tokens": 7260,
+    "trace": "20270101-165813-2e07e2"
+   }
+  ]
+ }
+]

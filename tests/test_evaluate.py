@@ -37,6 +37,12 @@ def test_each_defect_is_reported(bad, expected):
     assert len(problems) == 1 and expected in problems[0]
 
 
+def test_typographic_hyphens_and_spaces_are_accepted():
+    turn = TURN | {"must": ["2026-08-31", "p\\. 3"], "must_not": ["INC-010"]}
+    assert check(turn, answer("2026\u201108\u201131, p.\u202f3")) == []
+    assert len(check(turn, answer("2026-08-31, p. 3, INC\u2011010"))) == 1
+
+
 def test_the_turns_of_a_case_share_a_conversation():
     asked = []
 

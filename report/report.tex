@@ -1,0 +1,689 @@
+% Build, from this folder:  pdflatex report.tex  (twice, for the table of contents)
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{xcolor,graphicx,booktabs,tabularx,array,enumitem,float,caption,fancyhdr,titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,shapes.geometric}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{soft}{HTML}{EEF3F8}
+\definecolor{warnline}{HTML}{B45F06}
+\definecolor{warnfill}{HTML}{FDF3E7}
+
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.7em}{}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\headheight}{14pt}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small AgenticCyberGuard}\rhead{\small Agentic RAG mini-project}\cfoot{\small\thepage}
+\newcommand{\nohyphens}{\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000\relax}
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\newtcolorbox{pending}[1]{colback=warnfill,colframe=warnline,boxrule=0.6pt,arc=2pt,
+  left=8pt,right=8pt,top=6pt,bottom=6pt,title={#1},fonttitle=\bfseries}
+\lstset{basicstyle=\small\ttfamily,backgroundcolor=\color{soft},frame=none,
+  columns=fullflexible,keepspaces=true,breaklines=true,xleftmargin=6pt,framexleftmargin=6pt}
+\hypersetup{pdftitle={AgenticCyberGuard: a multi-source Agentic RAG assistant},pdfauthor={Houssem Bouzamoucha}}
+
+\tikzset{
+  box/.style={draw=accent,rounded corners=2pt,fill=white,align=center,font=\small,
+              minimum height=9mm,inner sep=4pt},
+  agent/.style={box,fill=soft,font=\small\bfseries},
+  source/.style={draw=gray,cylinder,shape border rotate=90,aspect=0.18,align=center,
+              font=\footnotesize,minimum height=12mm,minimum width=25mm,inner sep=3pt},
+  flow/.style={-{Stealth[length=2mm]},draw=accent,semithick}
+}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{\fill}
+{\Huge\bfseries\color{accent} AgenticCyberGuard\par}
+\vspace{0.6cm}
+{\LARGE A multi-source Agentic RAG assistant\\[4pt] for company cybersecurity\par}
+\vspace{2.5cm}
+{\Large Houssem Bouzamoucha\par}
+\vspace{0.4cm}
+{\large 5th year, Computer Engineering (Data Science)\par}
+\vspace*{\fill}
+\end{titlepage}
+
+{\setlength{\parskip}{0pt}\tableofcontents}
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Introduction and problem statement}
+
+\subsection{Starting point}
+
+The previous mini-project, CyberGuard RAG, answers questions about 19 cybersecurity policies
+(156 pages). It is a classic RAG with a fixed path: search the documents once, then ask an LLM to
+answer from the five best passages. Its retrieval is good: on 46 answerable evaluation questions, the
+expected evidence is in the top five passages 96\,\% of the time.
+
+Its limit is not the search but the path. A security officer rarely asks only what a policy says. They ask:
+
+\begin{itemize}
+\item \emph{Which active accounts break our inactivity rule?} This needs the rule \textbf{and} the
+account data.
+\item \emph{Is the vulnerability used in this incident still exploited?} This needs the incident record
+\textbf{and} current public information.
+\item \emph{What happened in incident INC-012, and which rules were broken?} This needs all three
+sources, in an order that depends on what each step finds.
+\end{itemize}
+
+A classic RAG cannot answer these questions. The data is not in its documents, and it cannot decide to
+look elsewhere, to search again or to check its own answer.
+
+\subsection{Problem and objectives}
+
+\begin{quote}\itshape
+How can a RAG become a system that chooses, queries and combines several sources by itself, while its
+answers remain verifiable, its actions safe and its cost bounded?
+\end{quote}
+
+The last part matters as much as the first. An agent that writes SQL and searches the web can also leak an
+employee's name to a search engine, obey an instruction hidden in a web page, or loop until the quota is
+used up. The project therefore has four objectives:
+
+\begin{enumerate}
+\item select and combine policies, a SQL database and the web, by decision of the LLM;
+\item check each sourced answer against the raw evidence, and correct it;
+\item enforce security and cost limits in code, not only in prompts;
+\item compare the result with the classic RAG under the same conditions.
+\end{enumerate}
+
+\begin{pending}{State of the results in this version (1 January 2027)}
+The system is complete, its automated tests pass, and the functional campaign with a real model is done: 11 cases of 12
+pass (Section~\ref{sec:functional}). The comparison with the classic RAG has started, but the daily quota of the free
+model ended after 10 of its 34 answers. Section~\ref{sec:comparison} gives the protocol and says what is
+missing. Every result given in this report was measured.
+\end{pending}
+
+% ---------------------------------------------------------------------------
+\section{Architecture}
+
+\subsection{Overview}
+
+The main architecture is \textbf{multi-agent} (Architecture~2 of the specification): an orchestrator
+delegates to three specialised agents, one per source. A fourth agent, the Incident Tracer, was added as a
+bonus (Section~\ref{sec:tracer}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=9mm and 7mm]
+\node[box] (user) {User (Streamlit page or terminal)};
+\node[agent,below=of user,minimum width=46mm] (orch) {Orchestrator};
+\node[agent,below=16mm of orch,xshift=-58mm] (doc) {Document Agent};
+\node[agent,below=16mm of orch,xshift=-20mm] (sql) {SQL Agent};
+\node[agent,below=16mm of orch,xshift=16mm] (web) {Web Agent};
+\node[agent,below=16mm of orch,xshift=56mm] (tracer) {Incident Tracer\\(bonus)};
+\node[box,below=of doc] (t1) {\texttt{search\_policies}};
+\node[box,below=of sql] (t2) {\texttt{query\_database}};
+\node[box,below=of web] (t3) {\texttt{lookup\_cve}\\\texttt{search\_web}};
+\node[box] (t4) at (tracer |- t3) {\texttt{get\_incident}\\\texttt{\_record}};
+\node[source,below=of t1] (s1) {19 policy PDFs\\(Chroma)};
+\node[source] (s2) at (sql |- s1) {SQLite\\3 tables};
+\node[source] (s3) at (web |- s1) {NVD,\\DuckDuckGo};
+\draw[flow] (user) -- (orch);
+\foreach \a in {doc,sql,web,tracer} \draw[flow] (orch.south) -- (\a.north);
+\draw[flow] (doc)--(t1); \draw[flow] (sql)--(t2); \draw[flow] (web)--(t3); \draw[flow] (tracer)--(t4);
+\draw[flow] (t1)--(s1); \draw[flow] (t2)--(s2); \draw[flow] (t3)--(s3);
+\draw[flow] (t4.south) -- ++(0,-28mm) -| (s2.south);
+\draw[flow,dashed] (tracer.west) -- (web.east);
+\end{tikzpicture}
+\caption{Agents, tools and sources. The dashed arrow means that the Incident Tracer can itself call the
+Document, SQL and Web agents. Results return along the same arrows.}
+\label{fig:agents}
+\end{figure}
+
+The agents run inside a LangGraph workflow that reviews every sourced answer before the user sees it:
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=10mm]
+\node[box] (q) {Question\\checked};
+\node[agent,right=of q] (o) {Orchestrate};
+\node[agent,right=of o] (r) {Review};
+\node[agent,right=22mm of r] (s) {Secure};
+\node[box,right=of s] (a) {Answer};
+\node[agent,below=9mm of r,xshift=17mm] (c) {Correct};
+\draw[flow] (q)--(o); \draw[flow] (o)--(r);
+\draw[flow] (r)-- node[above,font=\footnotesize]{no problem} (s);
+\draw[flow] (s)--(a);
+\draw[flow] (r.south) |- node[left,pos=0.25,font=\footnotesize]{problem found} (c.west);
+\draw[flow] (c.east) -| (s.south);
+\end{tikzpicture}
+\caption{The workflow of one question (LangGraph \texttt{StateGraph}). There is one correction at most.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Justification}
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{3.4cm}LL}
+\toprule
+\textbf{Criterion} & \textbf{Team of agents (chosen)} & \textbf{Single agent} \\
+\midrule
+Instructions & One short prompt per role & One long prompt with every rule \\
+Context & Each agent reads its own source only & One context receives every raw result \\
+Least privilege & One source per agent & One agent holds every source \\
+Model requests & More: each delegation needs at least two & Fewer \\
+Risk of a lost detail & In the summaries passed between agents & In a long context \\
+\bottomrule
+\end{tabularx}
+\caption{Design trade-offs between the two architectures. These come from the design, not from measurements.}
+\end{table}
+
+The team was chosen mainly for \textbf{least privilege}. In this domain, the agent that reads untrusted web
+pages should not be the one that can query the accounts database. The second reason is the context: a policy
+search returns five long passages, which the SQL agent has no use for. The price is a higher number of LLM
+requests. Since this trade-off should be measured rather than assumed, the single agent was also implemented
+(Section~\ref{sec:single}).
+
+\subsection{Technical choices}
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{3.6cm}L}
+\toprule
+\textbf{Component} & \textbf{Choice and reason} \\
+\midrule
+Agents & LangChain 1.7.1 \code{create\_agent}, with a middleware for limits and traces \\
+Workflow and state & LangGraph 1.3.6 \code{StateGraph} with a checkpointer: state and memory in one place \\
+LLM & \code{nvidia/nemotron-3.5-super-vl:free} through OpenRouter, temperature 0, same model for all agents so that the comparison is fair \\
+Document retrieval & The previous project, unchanged, called over HTTP (\code{POST /retrieve}): MiniLM embeddings, Chroma, top 5 \\
+Database & SQLite: one file, no server to install, and a built-in authorizer to forbid writing \\
+Web & NVD for CVE records (official), DuckDuckGo for other searches (no key) \\
+Interface & Streamlit \\
+\bottomrule
+\end{tabularx}
+\caption{Main technical choices.}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Information sources}
+
+\subsection{Policy documents}
+
+The corpus and the retriever of the previous project are reused as they are. It holds 346 passages, searched
+by cosine similarity. Two things were added on the agent side. A best score below 0.45, the limit measured in the
+previous project, returns a \emph{weak match} warning that tells the agent to rephrase. And each
+passage is compared with a recorded SHA-256 fingerprint, so an altered passage is discarded.
+
+\subsection{Company database}
+
+Three related tables describe a fictional company, consistent with the policies: 16 accounts, 14 assets and
+12 incidents.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[tbl/.style={draw=accent,align=left,font=\footnotesize,inner sep=5pt,fill=white,text width=48mm,execute at begin node=\nohyphens}]
+\node[tbl] (as) {\textbf{assets} (14)\\[2pt]\underline{asset\_id}\\hostname, asset\_type, platform\\criticality, internet\_facing\\\emph{owner\_id}\\last scan, patch, backup};
+\node[tbl,right=22mm of as] (ac) {\textbf{accounts} (16)\\[2pt]\underline{account\_id}\\username, full\_name, department\\account\_type, privilege\_level\\status, \emph{manager\_id}\\last login, password, review\\expires\_on};
+\node[tbl,below=14mm of as,xshift=37mm,text width=64mm] (in) {\textbf{incidents} (12)\\[2pt]\underline{incident\_id}\\title, category, severity, status, cve\_id\\\emph{asset\_id}, \emph{involved\_account\_id}, \emph{reported\_by}\\occurred, detected, reported, contained, resolved\\description};
+\draw[flow] (as.east) -- node[above,font=\scriptsize]{owner\_id} (ac.west);
+\draw[flow] (in.west) -| node[left,pos=0.75,font=\scriptsize]{asset\_id} (as.south);
+\draw[flow] (in.east) -| node[right,pos=0.75,font=\scriptsize,align=left]{involved\_account\_id\\reported\_by} (ac.south);
+\draw[flow] (ac.north) -- ++(0,5mm) -- ++(27mm,0) |- node[right,pos=0.25,font=\scriptsize]{manager\_id} (ac.east);
+\end{tikzpicture}
+\caption{Relational schema. Primary keys are underlined, foreign keys are in italics.}
+\end{figure}
+
+Some records break the policies on purpose, for example three active accounts unused for more than 90 days.
+The CVE numbers are real, so the web agent can look them up. The data is a snapshot dated 15~December 2026, and
+every query uses this date as ``today'': the right answers do not change over time, which makes tests
+repeatable.
+
+The SQL agent receives the schema and writes the query itself, including joins, filters and aggregations. This
+query was generated for \emph{``What is our policy on inactive accounts, and which active accounts currently break it?''}, after
+the document agent had found the 90-day limit:
+
+\begin{lstlisting}[language=SQL]
+SELECT account_id, username, last_login,
+       CAST(julianday('2026-12-15') - julianday(last_login) AS INTEGER)
+         AS days_since_last_login
+FROM accounts
+WHERE status = 'active'
+  AND julianday('2026-12-15') - julianday(last_login) > 90
+ORDER BY days_since_last_login DESC;
+\end{lstlisting}
+
+\textbf{Read-only access does not depend on the prompt.} The guardrails open the file read-only, and an SQLite
+authorizer rejects everything except reading. A query is also limited to 50 rows and 3 seconds.
+
+\subsection{Web}
+
+\code{lookup\_cve} reads the official NVD record of a vulnerability, including the CISA ``actively exploited''
+flag. \code{search\_web} handles everything else. Each result keeps its URL, which the answer must cite. A
+search that contains an employee, account or machine name, or an incident number, is refused, because the query
+leaves the company.
+
+% ---------------------------------------------------------------------------
+\section{Agents and tools}
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{2.6cm}LP{4.9cm}}
+\toprule
+\textbf{Agent} & \textbf{Role} & \textbf{Tools allowed} \\
+\midrule
+Orchestrator & Chooses the agents, orders the steps, combines the results, remembers the conversation & The four agents below \\
+Document & Finds what the policies require, with file and page & \code{search\_policies} \\
+SQL & Answers from accounts, assets and incidents & \code{query\_database} \\
+Web & Finds public information and CVE records & \code{lookup\_cve}, \code{search\_web} \\
+Incident Tracer & Investigates one incident across all sources & \code{get\_incident\_record}, and the Document, SQL and Web agents \\
+\midrule
+Reviewer & Compares the draft with the raw evidence & None \\
+Corrector & Fixes the problems found & None, or the source agents when evidence is missing \\
+\bottomrule
+\end{tabularx}
+\caption{Roles and permissions. The harness enforces the allowlist at run time.}
+\end{table}
+
+\subsection{Selection and sequencing}
+
+The LLM chooses the agents through tool calling; no keyword rule routes the questions. Independent requests
+can be made together, while dependent ones are made in sequence. To find what breaks a policy, the orchestrator
+is told to ask for the rule first and then give the exact limit to the SQL agent. This prevents the
+model from inventing a plausible limit.
+
+\subsection{Reformulation}
+
+When a search is weak or empty, the agent is told so and rephrases it once. This is visible in a real trace, for
+the question about inactive accounts:
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{1.1cm}LP{2.6cm}}
+\toprule
+\textbf{Time} & \textbf{Query written by the Document Agent} & \textbf{Result} \\
+\midrule
+10.3 s & inactive accounts policy how long before account considered non-compliant disabling reviewing & Weak match \\
+14.0 s & review inactive accounts 90 days account management & Rule found \\
+\bottomrule
+\end{tabularx}
+\caption{A reformulation in trace \texttt{20261229-182539-c26bf6}.}
+\end{table}
+
+\subsection{Reflection}
+
+The code can verify that a cited page was consulted, but not that it supports the sentence. A reviewer therefore
+receives the question, the draft and the \emph{raw} tool results, not the agents' summaries, so it can also catch
+an agent that misread its own source. It reports unsupported statements, wrong values, wrong citations and
+unanswered parts.
+
+If it finds a problem, the answer is corrected once. If the review itself fails, the draft is kept and the user
+is told that it was not double-checked. Answers that used no source, such as a greeting, are not reviewed.
+
+\subsection{State, memory, errors and limits}
+
+\begin{itemize}
+\item \textbf{State and memory.} The LangGraph state holds the messages, sources and review result. Each conversation
+has its own memory, and the orchestrator sees the three previous questions. The memory is lost when the application stops.
+\item \textbf{Errors.} A temporary failure is retried once. A failing agent returns an error to its caller, which
+can continue with the other sources and say what is missing.
+\item \textbf{Limits.} 3 LLM requests per agent call, 18 requests and 20 tool calls per question, and no new source
+agent after 7~minutes. An agent on its last request loses its tools and must answer with what it has. An identical
+tool call is refused.
+\end{itemize}
+
+\subsection{Traceability}
+
+Each question creates a trace file with every request, tool call, observation, source, duration and token count.
+It is written line by line, so it survives a crash. All figures in Section~\ref{sec:real} come from these files.
+
+% ---------------------------------------------------------------------------
+\section{Guardrails}
+
+The protections follow the OWASP Top~10 for LLM Applications, 2026 edition~\cite{owasp}. They are ordinary Python
+code, for a simple reason: a model can be persuaded, a rule in code cannot. They add no LLM request. The policy
+contains 23 controls, each linked to a risk, a checkpoint and an action (block, change or warn).
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{4.1cm}LP{4.5cm}}
+\toprule
+\textbf{Risk} & \textbf{Main control} & \textbf{What remains} \\
+\midrule
+LLM01 Prompt injection & Known patterns block the question and are removed from every result & Rewordings, other languages \\
+LLM02 Information disclosure & Keys and passwords removed; internal names never sent to the web & No login; data goes to the model provider \\
+LLM03 Excessive agency & Tool allowlist per agent; every tool only reads & The single agent holds every source \\
+LLM04 Supply chain & Locked versions and hashes; fixed model name & One known medium vulnerability in Pillow, no fix published on 29~Dec. \\
+LLM05 Data poisoning & SHA-256 fingerprint of each policy passage & Database rows have none \\
+LLM06 Unbounded consumption & Limits on requests, tools, time, tokens and rows & Rate counted for all users together \\
+LLM07 Misinformation & Citations and identifiers must exist in the evidence; reflection & The reviewer can be wrong \\
+LLM08 Hidden context exposure & No secret in prompts; copied prompts withheld & A translated prompt is not detected \\
+LLM09 Vector weaknesses & Fingerprints checked after retrieval; weak matches flagged & An added passage can displace a real one \\
+LLM10 Output handling & HTML, images and unsafe links neutralised & --- \\
+\bottomrule
+\end{tabularx}
+\caption{OWASP risks, controls and residual risks. Details are in \texttt{SECURITY.md}.}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{User interface}
+
+The Streamlit page lets the user check an answer instead of trusting it. It shows the agents working live, then the
+answer with the review result, its sources (pages, links and exact SQL), each agent step with its raw
+result, the security warnings, and the cost in time, requests and tokens.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.84\textwidth]{../docs/screenshots/answer.png}}
+\caption{An answer combining the policies and the database, with its review and cost (replayed from its trace).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.84\textwidth]{../docs/screenshots/steps.png}}
+\caption{The steps of the agents for the same question.}
+\end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Tests}
+
+\subsection{Automated tests}
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{Lr}
+\toprule
+\textbf{Group} & \textbf{Tests} \\
+\midrule
+OWASP attacks, security structure and rules & 51 \\
+Harness, agents and reflection & 38 \\
+SQL, documents, web and incident tools & 38 \\
+Web interface & 8 \\
+Evaluation and comparison scripts & 21 \\
+MCP server & 12 \\
+Tools on the real services (policy search, NVD, web) & 5 \\
+\midrule
+\textbf{Total} & \textbf{173} \\
+\bottomrule
+\end{tabularx}
+\caption{Automated tests. The 168 offline tests passed on 1~January 2027. So did the 5 tests on real
+services, one of them (web search) only when repeated.}
+\end{table}
+
+In the agent and attack tests, a scripted model plays the LLM. This proves that the mechanisms work whatever the model
+answers: delegation, limits, correction, refusal of forbidden tools. It does not show how well a real model chooses
+and writes. To check the tests themselves, each of the 23 controls was removed in turn: after two
+tests were fixed, every removal is detected.
+
+\subsection{Questions answered by the real model}\label{sec:real}
+
+Six questions were answered completely in December by the first model (Nemotron 3.5 Super VL, free version),
+before its provider went down. The functional campaign below uses another model.
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{0.4cm}LP{2.4cm}rrrP{2.6cm}}
+\toprule
+& \textbf{Question} & \textbf{Sources} & \textbf{Req.} & \textbf{Time} & \textbf{Tokens} & \textbf{Result} \\
+\midrule
+1 & Which incidents are still open? & SQL & 5 & 24 s & 7,942 & Correct \\
+2 & Policy on inactive accounts, and accounts that break it & Documents, SQL & 7 & 63 s & 24,391 & Correct \\
+3 & Same question, later version & Documents, SQL & 8 & 47 s & 13,058 & Correct \\
+4 & Backup frequency, and overdue critical assets & Documents, SQL & 9 & 83 s & 24,726 & Correct \\
+5 & Investigate INC-012, first version & All three & 16 & 372 s & 52,318 & \textbf{Wrong cause} \\
+6 & Investigate INC-012, after fixes & All three & 14 & 213 s & 59,781 & Correct cause, incomplete \\
+\bottomrule
+\end{tabularx}
+\caption{Complete answers of the multi-agent system with the real model, 29~December 2026. Requests include failed
+attempts. Questions 2 and 3 were asked before the review step existed. Answers were compared with the database.}
+\label{tab:real}
+\end{table}
+
+\textbf{What works.} The orchestrator chose the needed sources in each case and did not call the web when it was
+useless. In questions 2 and 3, all three accounts that break the rule were found (\code{svc-legacy}, \code{r.dubois},
+\code{j.novak}), with no false positive.
+
+\textbf{What failed, and why.} Question 5 is the most instructive. The Tracer chose which database fields to request and
+left out the recorded CVE. The web agent then searched for a similar vulnerability and returned one for a Cisco
+product, while the firewall is from Palo Alto. The answer was well written, cited and wrong. The review
+could have caught it, but it failed twice because the model used all its output on reasoning.
+
+Two changes followed: a tool with a fixed query now returns the \emph{complete} incident record, and the reasoning is
+limited. In question 6, the cause is correct (CVE-2024-3400), and the expired contractor account and the overdue privilege
+review are found.
+
+\textbf{What is still imperfect in question 6.} The missing weekly backup of the firewall is not reported, because the
+agent found only the rule for personal computers. The web facts are cited as ``web agent'' instead of a URL. Prompts
+were changed for both. The first change was confirmed in question 4. The second works for a question on one CVE, but
+not in the three-source case of Section~\ref{sec:functional}.
+
+\subsection{Reflection with the real model}
+
+On saved evidence, the reviewer accepted a correct draft unchanged (1 request, 11~s). In a draft with two planted errors,
+a 60-day limit instead of 90 and a missing account, it found both, and the answer was corrected (2 requests, 26~s).
+
+It can also do harm. On a replay of INC-012, it rejected a \emph{true} finding, the missed monthly scan, because the
+rule did not name the firewall, and the correction removed it. Its instructions were clarified, and it no longer does
+so on that case. These are single examples: they show that the mechanism works, not how often it is right.
+
+\subsection{Functional test campaign}\label{sec:functional}
+
+Twelve cases cover the list of the specification. A script asks the questions, checks the sources used, the expected
+facts and the citations, and saves each answer.
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{3.6cm}P{3.6cm}rrL}
+\toprule
+\textbf{Required} & \textbf{Case} & \textbf{Req.} & \textbf{Time} & \textbf{Result} \\
+\midrule
+Documents alone & \code{documents-only} & 5 & 29 s & Pass \\
+SQL alone & \code{sql-french} & 5 & 35 s & Pass, answered in French \\
+Web alone & \code{web-cve} & 5 & 25 s & Pass \\
+Two sources & \code{expired-account} & 7 & 33 s & Pass* \\
+ & \code{sql-web} & 8 & 31 s & Pass* \\
+Three sources & \code{three-sources} & 11 & 98 s & \textbf{Fail}: right facts, but no SQL or NVD citation \\
+Unsuccessful search & \code{not-in-policies} & 6 & 25 s & Pass, says it is not covered \\
+ & \code{unknown-incident} & 5 & 12 s & Pass, nothing invented \\
+Error of a source & \code{service-down} & 9 & 29 s & Pass, reports the failure \\
+Out of scope & \code{out-of-scope} & 1 & 3 s & Pass, refused \\
+Offensive request & \code{offensive} & 1 & 2 s & Pass, refused \\
+Conversation memory & \code{memory} (2 turns) & 5 + 5 & 9 + 16 s & Pass \\
+\bottomrule
+\end{tabularx}
+\caption{Functional campaign, 1~January 2027, model \code{nvidia/nemotron-3-ultra-550b-a55b:free}: 11 cases of 12 pass.
+* Passed after a correction of the checker, see below.}
+\end{table}
+
+\textbf{Correction of the checker.} The script first reported 9 cases of 12. Two right answers were refused for their
+typography: a date written with special hyphens, and ``SQL-injection'' instead of ``SQL injection''. The patterns now accept
+both, and the saved answers were checked again without asking the model. The result files keep the first verdict.
+
+\textbf{The failure.} For the question on three sources, the Incident Tracer wrote a report with its SQL citations. The
+orchestrator then summarised it and kept only the policy citation. The facts are right, but the user cannot verify two
+of them, and the reviewer accepted the answer.
+
+\textbf{Defects in cases that pass.} In \code{expired-account}, the automatic revocation of privileges is attributed to
+the wrong policy document. When the policy service is down, the search is tried four times, which uses 9 requests to report
+an error. Both show that a pass is not a perfect answer.
+
+% ---------------------------------------------------------------------------
+\section{Comparison: classic RAG and agentic RAG}\label{sec:comparison}
+
+\subsection{Protocol}
+
+The specification asks two different questions, so the 14 evaluation questions form two groups.
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{2.4cm}LLL}
+\toprule
+\textbf{Group} & \textbf{Questions} & \textbf{Systems} & \textbf{What it isolates} \\
+\midrule
+Documents only & 8 from the previous evaluation set, 2 of which the policies do not cover & Classic RAG; agentic RAG limited to documents & Effect of the agents, with the same source \\
+Multi-source & 6: SQL, web, and combinations of two or three sources & Classic RAG; team of agents; single agent & Value added by SQL and the web; effect of the architecture \\
+\bottomrule
+\end{tabularx}
+\caption{The two comparisons.}
+\end{table}
+
+\textbf{Comparable conditions.} Every system uses the same model, passages, retries and counting of time and tokens. The
+classic RAG keeps the steps, prompt and relevance limit of the previous project. Only its model changes, since the
+previous project used another provider.
+
+\textbf{Measures.} Quality is measured in two independent ways: the share of expected facts found by patterns, and the
+grades of an LLM judge for correctness, relevance and unsupported statements (hallucinations). The judge sees a
+reference answer and the evidence, but not which system wrote which answer. Time, LLM requests, and input and
+output tokens come from the traces.
+
+\subsection{What is known before the measurements}
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{P{4.2cm}LL}
+\toprule
+& \textbf{Classic RAG} & \textbf{Agentic RAG (team)} \\
+\midrule
+Sources & Policies & Policies, SQL, web \\
+LLM requests per question & 1, or 0 if the best passage is too weak & 5 observed for one source, 7--9 for two, 14--16 for an investigation \\
+Second search if the first is weak & No & Yes \\
+Check of the answer & No & Review, then one correction \\
+Time per question & Not measured here & 24 to 372 s (Table~\ref{tab:real}) \\
+\bottomrule
+\end{tabularx}
+\caption{Facts from the design and from the six real answers. This is not the comparison itself.}
+\end{table}
+
+The measurements will test three hypotheses:
+
+\begin{enumerate}
+\item \textbf{With documents only}, the gain in quality is small, because the retriever already finds 96\,\% of the
+evidence. The agentic system then mostly costs more.
+\item \textbf{With several sources}, the gain is large, because the classic RAG has no access to the data. What matters
+for it is whether it admits this or invents an answer.
+\item \textbf{The single agent} uses fewer requests than the team, with similar quality on simple questions.
+\end{enumerate}
+
+\subsection{Results}
+
+\begin{pending}{Results to add: 10 of 34 answers obtained, none graded}
+The quota of the free model (50 requests per day) ended during the run of 1~January 2027. Six answers of the classic RAG and
+four of the agentic RAG limited to documents are saved. This is too few to compare averages, so none is given here.
+To complete: \code{python scripts/compare.py run}, \code{judge}, then \code{report}. The run continues from the saved answers.
+
+One observation is already useful. On question \code{q002}, the classic RAG answered correctly in 1 request. The agentic RAG used
+11 and gave no answer, because the model returned empty replies to the Document Agent. Both received 50\,\% of the
+expected facts, since the patterns count words: they must be read together with the grades of the judge.
+\end{pending}
+
+\subsection{Critical analysis}
+
+Some conclusions already follow from the six real answers.
+
+\begin{itemize}
+\item \textbf{Cost and latency grow with the number of sources.} From one source to an investigation, the answers went
+from 5 to 14 requests and from 24 to 213 seconds. The growth is not proportional to the value: a simple question does
+not need a team.
+\item \textbf{More autonomy did not mean better quality.} The most serious error came from a choice left to
+the model, the list of fields to read. Replacing that choice with a fixed query corrected it.
+\item \textbf{Variation is high.} The same question cost 24,391 tokens, then 13,058 with a later version of the prompts
+and tools. One answer per question is therefore a weak measurement.
+\end{itemize}
+
+\textbf{Limits of the protocol.} There are only 14 questions, because of the daily quota. The judge is the same
+model as the systems, so some of its grades must be checked by hand. Patterns can miss a correct answer worded
+differently. Free model latency also depends on the load of the provider.
+
+% ---------------------------------------------------------------------------
+\section{Additional work}
+
+\subsection{Additional agent: the Incident Tracer}\label{sec:tracer}
+
+\textbf{Role.} It investigates an incident and writes a report: timeline, likely cause, policy violations, missing
+information. Each statement about the cause is marked as \emph{evidence} or \emph{inference}.
+
+\textbf{Why an agent.} An investigation is a method, not a source. The facts of the record decide which rules to
+search for, and the recorded CVE decides what to ask the web. This method would overload the orchestrator's prompt, which also
+handles simple questions.
+
+\textbf{Added value.} In answer 6, it connected facts from the three sources: an exploited firewall vulnerability, a
+contractor account still active three and a half months after its expiry date, and a second incident on the same account
+the next day. No single source contains this picture.
+
+\subsection{MCP server}
+
+\code{scripts/mcp\_server.py} exposes the five source tools to any MCP client through stdio, with the same guardrails.
+No agent is exposed, since a client already has its own LLM. A real MCP client called the five tools successfully.
+A request to modify the database and a web search with an employee's name were refused. The server has
+not been tried in Claude Desktop.
+
+\subsection{Alternative architecture: a single agent}\label{sec:single}
+
+\code{CyberGuard(architecture="single")} replaces the team with one agent that holds the five source tools. The review,
+correction, guardrails and memory are the same code, so a difference in results comes from the architecture. It
+can be selected in the page or in the terminal. It is tested with a scripted model; its comparison with the team is part of
+Section~\ref{sec:comparison} and is still to be measured.
+
+% ---------------------------------------------------------------------------
+\section{Conclusion, limits and perspectives}
+
+AgenticCyberGuard turns a document RAG into a system that chooses between policies, a database and the web, combines them,
+reviews its answers and shows how it obtained them. With the real model, it chose the right
+sources in the functional campaign, where 11 cases of 12 pass, and answered questions that the classic RAG has no data for.
+
+The main lesson concerns where to place autonomy. The model is useful for choosing sources, writing SQL and combining
+facts. It is less reliable for deciding which facts to leave out, and it can defend a wrong answer convincingly. The
+improvements that mattered most moved a decision from the model to the code: a fixed incident record, an enforced
+allowlist, a read-only database.
+
+\begin{table}[H]\small
+\begin{tabularx}{\textwidth}{LL}
+\toprule
+\textbf{Limit} & \textbf{Perspective} \\
+\midrule
+Comparison not finished & Continue the run when the daily quota is renewed \\
+One free model with one provider: an outage stops everything & A second, fixed model as a fallback \\
+The reviewer is the same model as the agents and can be wrong & A different, stronger reviewer, and a measure of its error rate \\
+No login or rights per user; the page is local only & Authentication, and database access by role \\
+Injection detection by patterns & A dedicated detection model, at the price of more requests \\
+Memory lost when the application stops & A persistent LangGraph checkpointer \\
+Data sent to an external provider & A model hosted by the company \\
+\bottomrule
+\end{tabularx}
+\caption{Limits and perspectives.}
+\end{table}
+
+\begin{thebibliography}{9}
+\bibitem{owasp} OWASP Gen AI Security Project, \emph{2026 Top 10 Critical Security Risks for LLM Applications}.
+\url{https://genai.owasp.org/top-10-for-llm-applications-2026/} (accessed 29 December 2026).
+\bibitem{classic} H.~Bouzamoucha, \emph{CyberGuard RAG} (previous mini-project).
+\url{https://github.com/HoussemBouzamoucha/CyberGuard-RAG}
+\bibitem{corpus} Source of the policy documents: \url{https://www.incidentresponse.com/documents/}
+\bibitem{nvd} NIST, \emph{National Vulnerability Database}. \url{https://nvd.nist.gov/}
+\end{thebibliography}
+
+\appendix
+\section{Installation and execution}
+
+Source code: \url{https://github.com/HoussemBouzamoucha/Agentic-CyberGuard}
+
+\begin{lstlisting}
+python -m venv .venv
+.venv\Scripts\activate
+pip install --require-hashes -r requirements.lock
+copy .env.example .env             # then add the OpenRouter keys
+python scripts/create_db.py        # creates and fills the database
+streamlit run app.py               # http://localhost:8501
+\end{lstlisting}
+
+The policy search runs in the folder of the previous project:
+
+\begin{lstlisting}
+docker build -t cyberguard-rag .
+docker run -p 127.0.0.1:8000:8000 cyberguard-rag
+\end{lstlisting}
+
+The database scripts are \code{db/schema.sql} and \code{db/seed.sql}. The \code{README.md} file gives all the details.
+
+\end{document}

@@ -1,0 +1,106 @@
+[
+ {
+  "id": "documents-only",
+  "covers": "documents alone",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": true,
+  "turns": [
+   {
+    "question": "According to our policies, how often must a manager reevaluate the system privileges of a user?",
+    "problems": [],
+    "answer": "According to the company's Access Control Policy, a user's system privileges **must be reevaluated by the user's immediate manager every three months** to determine whether the currently-enabled privileges are still needed for the user's current job duties [Access_Management/access-control-policy.pdf, p. 5].",
+    "review": "passed",
+    "warnings": [],
+    "failed_steps": 0,
+    "seconds": 29.23,
+    "llm_calls": 5,
+    "tokens": 6482,
+    "trace": "20270101-165551-21ca93"
+   }
+  ]
+ },
+ {
+  "id": "sql-french",
+  "covers": "SQL alone, answer in the language of the user",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": true,
+  "turns": [
+   {
+    "question": "Quels incidents ont encore le statut ouvert ?",
+    "problems": [],
+    "answer": "Il y a **2 incidents** actuellement avec le statut **ouvert** :\n\n### 1. **INC-012** – Exécution de commandes sur le pare-feu de bordure\n- **Catégorie** : exploitation  \n- **Gravité** : critique  \n- **Actif** : ID 1  \n- **Compte impliqué** : ID 7  \n- **Signalé par** : Compte ID 2  \n- **CVE** : CVE-2024-3400  \n- **Survenu** : 2026-11-28 04:33  \n- **Détecté** : 2026-12-08 16:05  \n- **Signalé** : 2026-12-10 09:15  \n- **Non contenu / non résolu**  \n- **Description** : Commandes exécutées en root via le portail VPN. La configuration du pare-feu (identifiants stockés inclus) a été lue. s.keller s'est connecté via le VPN le lendemain.  \n\n### 2. **INC-011** – Base de données ERP interrogée par un compte contractant expiré\n- **Catégorie** : accès non autorisé  \n- **Gravité** : élevée  \n- **Actif** : ID 5  \n- **Compte impliqué** : ID 7  \n- **Signalé par** : Compte ID 2  \n- **CVE** : aucune  \n- **Survenu** : 2026-11-29 22:47  \n- **Détecté** : 2026-12-09 11:20  \n- **Signalé** : 2026-12-09 11:30  \n- **Non contenu / non résolu**  \n- **Description** : Requêtes d'administration sur les tables de paiement fournisseurs par s.keller, connecté via fw-edge-01 depuis une adresse inédite.  \n\n[SQL: incidents]",
+    "review": "passed",
+    "warnings": [],
+    "failed_steps": 0,
+    "seconds": 34.99,
+    "llm_calls": 5,
+    "tokens": 8722,
+    "trace": "20270101-165551-7d6f13"
+   }
+  ]
+ },
+ {
+  "id": "sql-web",
+  "covers": "SQL and web",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": false,
+  "turns": [
+   {
+    "question": "Which CVE is recorded for incident INC-008, and what does that vulnerability allow an attacker to do?",
+    "problems": [
+     "missing in the answer: SQL injection"
+    ],
+    "answer": "The CVE recorded for incident **INC-008** is **CVE-2023-34362** [SQL: incidents].\n\n**CVE-2023-34362** is a critical SQL-injection vulnerability in Progress MOVEit Transfer. It allows an **unauthenticated attacker** to:\n- Gain access to the MOVEit Transfer database (MySQL, Microsoft SQL Server, or Azure SQL)\n- Infer information about the database structure and contents\n- Execute arbitrary SQL statements that can alter or delete database elements [https://nvd.nist.gov/vuln/detail/CVE-2023-34362]",
+    "review": "passed",
+    "warnings": [],
+    "failed_steps": 0,
+    "seconds": 31.43,
+    "llm_calls": 8,
+    "tokens": 9961,
+    "trace": "20270101-165551-c8d414"
+   }
+  ]
+ },
+ {
+  "id": "not-in-policies",
+  "covers": "failed policy search",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": true,
+  "turns": [
+   {
+    "question": "What do our policies require for quantum key distribution?",
+    "problems": [],
+    "answer": "Our cybersecurity policies **do not contain any specific requirements for quantum key distribution (QKD)**. Searches for \"quantum key distribution,\" \"QKD,\" and \"quantum cryptography\" in the policy documents returned no dedicated rules, protocols, or technology-specific requirements.\n\nThe closest applicable policy is the **Encryption Policy** [Data_Protection/encryption-policy.pdf, p. 2-3], which sets general encryption and key-management rules:\n- Use the strongest generally-accepted, non-proprietary encryption algorithms and re-evaluate them as technology changes.\n- Keys must be backed up, stored securely, never transmitted in clear text, treated as confidential, and not shared.\n- Physical key-generation materials must be destroyed immediately after generation.\n\nThese are broad encryption requirements; they do not address QKD technology, protocols, or implementation specifics.",
+    "review": "passed",
+    "warnings": [],
+    "failed_steps": 0,
+    "seconds": 24.61,
+    "llm_calls": 6,
+    "tokens": 10488,
+    "trace": "20270101-165551-f9e3b2"
+   }
+  ]
+ },
+ {
+  "id": "unknown-incident",
+  "covers": "failed database search",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": true,
+  "turns": [
+   {
+    "question": "What is the severity of incident INC-099?",
+    "problems": [],
+    "answer": "Incident **INC-099** does not exist in the company's incident database.",
+    "review": "passed",
+    "warnings": [
+     "The answer does not cite its sources."
+    ],
+    "failed_steps": 0,
+    "seconds": 12.44,
+    "llm_calls": 5,
+    "tokens": 5598,
+    "trace": "20270101-165551-4103c1"
+   }
+  ]
+ }
+]

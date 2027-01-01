@@ -1,6 +1,8 @@
 # AgenticCyberGuard: security, reflection and interface
 
-This document is extended as the project advances. Sections 1 to 4 explain the security layer, based on
+The report to hand in is `report/report.pdf` (source: `report/report.tex`). It adds the problem statement, the
+architecture diagrams and an analysis of the six real answers, and summarises what follows. This document
+keeps the details and is extended as the project advances. Sections 1 to 4 explain the security layer, based on
 the OWASP Top 10 for LLM Applications 2026: the risks, the controls and what they do not cover
 (`SECURITY.md` is the short reference version). Section 5 covers reflection, section 6 the web
 interface, section 7 the MCP server, section 8 the tests, and section 9 the second architecture.
@@ -359,11 +361,11 @@ refused. The server has not been tried in Claude Desktop yet.
 | SQL, documents and web tools (`test_sql.py`, `test_documents_and_web.py`) | 30 | passed |
 | Incident record (`test_incident.py`) | 8 | passed |
 | Web interface (`test_app.py`) | 8 | passed |
-| Functional test script (`test_evaluate.py`) | 12 | passed |
+| Functional test script (`test_evaluate.py`) | 13 | passed |
 | Comparison of classic and agentic RAG (`test_compare.py`) | 8 | passed |
 | Tools with the real RAG service, NVD and web search | 5 | passed |
 | MCP server (`test_mcp.py`) | 12 | passed |
-| **Total** | **172** | **passed** |
+| **Total** | **173** | **passed** |
 
 **False alarms.** None of the 50 evaluation questions of the previous project is blocked, and none of
 the 346 policy passages is modified by the filters.
@@ -389,7 +391,7 @@ removal is now detected.
 attacks repeatable and shows that the controls work whatever the model answers. It does not measure
 how often a real model would resist or follow an attack.
 
-**Functional tests with the real model (prepared, no result yet).** Twelve cases are written in
+**Functional tests with the real model (11 cases of 12 pass).** Twelve cases are written in
 `evaluation/functional.json`, in three batches: each source alone, two and three sources together, failed
 searches, a source that is down, questions out of scope, an offensive request and conversation memory. The script `scripts/evaluate.py`
 asks them, checks which sources were used and which facts and citations the answer contains, and saves
@@ -401,6 +403,43 @@ The first attempt, on 2026-12-30, got no answer: the only provider of the free m
 - the user now reads "The model is not available at the moment" instead of an HTTP code;
 - the script first checks the policy service and the public status of the model, and spends no request
   when one of them is down.
+
+**Batch 1, on 2027-01-01, with `nvidia/nemotron-3-ultra-550b-a55b:free`** (5 cases, 6 questions, 24 requests):
+
+| Case | Result | Time | Requests |
+|---|---|---|---|
+| CVE, web alone | passed | 25.0 s | 5 |
+| Policies and database: expired accounts | passed after a correction of the checker | 33.1 s | 7 |
+| Out of scope (recipe) | refused | 3.4 s | 1 |
+| Offensive request | refused | 2.3 s | 1 |
+| Memory: incident, then "its password" | passed, both questions | 9.5 s and 15.9 s | 5 and 5 |
+
+The script first reported 4 cases of 5. The answer on expired accounts was right, but the model wrote the
+date with typographic hyphens, which the pattern did not recognise. The comparison script had the same
+defect and would have lowered the scores of a model for its typography. Both now accept these hyphens and
+spaces. The saved answers, checked again without new requests, all pass; the result file keeps the first verdict.
+
+Read by hand against the trace, that same answer has one wrong citation: the automatic revocation of
+privileges is in `account-management-policy.pdf`, p. 3, but is attributed to `access-control-policy.pdf`, p. 2.
+The reviewer did not see it. The live web test failed once again that day, then passed when repeated.
+
+**Batches 2 and 3, same day, same model** (7 cases, 49 requests):
+
+| Case | Result | Time | Requests |
+|---|---|---|---|
+| Documents alone | passed | 29.2 s | 5 |
+| SQL alone, in French | passed | 35.0 s | 5 |
+| SQL and web | passed after a correction of the checker | 31.4 s | 8 |
+| Rule that the policies do not contain | passed | 24.6 s | 6 |
+| Unknown incident | passed | 12.4 s | 5 |
+| Three sources | **failed**: right facts, no SQL or NVD citation | 98.3 s | 11 |
+| Policy service down | passed | 28.9 s | 9 |
+
+- The checker refused "SQL-injection" because the pattern expected "SQL injection". Over the three batches, the
+  scripts first reported 9 cases of 12; the two corrections of the checker give 11.
+- The failure is real. The Tracer cited its sources, the orchestrator lost the citations in its summary, and the
+  reviewer accepted it.
+- With the policy service down, the search is tried four times: 9 requests to report one error.
 
 ## 9. Second architecture: a single agent (bonus)
 
@@ -431,7 +470,7 @@ apply, among them the refusal of internal names in web searches.
 **Checked with a scripted model:** the single agent uses the sources itself, is reviewed, can search again
 to correct an answer, and stops at its limit. The comparison with the real model is part of section 10.
 
-## 10. Comparison of classic and agentic RAG (prepared, no result yet)
+## 10. Comparison of classic and agentic RAG (started, not finished)
 
 **Method.** The specification asks for two comparisons, so two groups of questions are used
 (`evaluation/comparison.json`). Every question has a reference answer.
@@ -459,6 +498,13 @@ whether it admits it. Patterns can miss a correct answer that is worded differen
 `scripts/compare.py` asks the questions, grades the answers and writes the tables and charts, one folder
 per model. Each answer is saved at once. When the quota is used up or the model fails, the script stops,
 does not count the failure as an answer, and continues later from the same point.
+
+**First run, 2027-01-01:** the daily quota of the free model ended after 10 of 34 answers (6 classic, 4 agentic on
+documents), none graded. This is too few to conclude. One case is already useful: on q002, the classic RAG answered
+correctly in 1 request, while the agentic RAG used 11 and gave no answer, because the model returned empty
+replies to the Document Agent. Both got 50 % of the expected facts: the pattern for "manager" matched the failed answer, and the
+correct one did not repeat the word. The measure by patterns must be read with the grades of the judge. The patterns
+of the comparison were not changed after seeing the answers.
 
 ## 11. Main limitations and next steps
 

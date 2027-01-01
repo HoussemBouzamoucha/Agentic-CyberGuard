@@ -27,7 +27,14 @@ from agentic_cyberguard.tools import documents  # noqa: E402
 
 CASES = ROOT / "evaluation" / "functional.json"
 RESULTS = ROOT / "evaluation" / "results"
+# Some models write dates and names with typographic hyphens and spaces
+PLAIN = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2212", "-") | dict.fromkeys("\u00a0\u2007\u2009\u202f", " "))
 WORKERS = 5  # cases at the same time; each key allows 20 requests per minute
+
+
+def matches(pattern: str, text: str) -> bool:
+    """Whether an answer contains this pattern, whatever hyphens and spaces the model uses."""
+    return bool(re.search(pattern, text.translate(PLAIN), re.IGNORECASE))
 
 
 def unavailable() -> str | None:
@@ -90,10 +97,10 @@ def check(turn: dict, answer) -> list[str]:
     if extra:
         problems.append(f"unneeded source: {', '.join(sorted(extra))}")
     for pattern in turn.get("must", []):
-        if not re.search(pattern, answer.text, re.IGNORECASE):
+        if not matches(pattern, answer.text):
             problems.append(f"missing in the answer: {pattern}")
     for pattern in turn.get("must_not", []):
-        if re.search(pattern, answer.text, re.IGNORECASE):
+        if matches(pattern, answer.text):
             problems.append(f"should not be in the answer: {pattern}")
     return problems
 

@@ -3,7 +3,7 @@
 Agentic RAG over three sources: security policies, a company database and the web.
 
 **Status:** database, tools, harness, agents, security layer, reflection, web interface and MCP server
-done. Functional tests and the comparison with the classic RAG are ready, results to come.
+done. Functional tests with a real model: 11 cases of 12 pass. The comparison with the classic RAG is in progress.
 
 ## Agents
 

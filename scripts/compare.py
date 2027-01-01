@@ -26,7 +26,7 @@ from statistics import mean
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from evaluate import service_failure, unavailable  # noqa: E402
+from evaluate import matches, service_failure, unavailable  # noqa: E402
 from langchain.agents import create_agent  # noqa: E402
 
 from agentic_cyberguard.agents import SOURCE_TOOLS, CyberGuard  # noqa: E402
@@ -109,7 +109,7 @@ def record_of(question: dict, system: str, answer) -> dict:
         "answer": answer.text,
         "ok": answer.ok,
         "review": answer.review,
-        "facts": mean(bool(re.search(f, answer.text, re.IGNORECASE)) for f in question["facts"]),
+        "facts": mean(matches(f, answer.text) for f in question["facts"]),
         "documents_cited": sorted(cited),
         "seconds": answer.seconds,
         "llm_calls": answer.llm_calls,

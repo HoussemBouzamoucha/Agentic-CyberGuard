@@ -31,7 +31,7 @@
   {"id": "sql-web", "batch": 2, "covers": "SQL and web",
    "turns": [{"ask": "Which CVE is recorded for incident INC-008, and what does that vulnerability allow an attacker to do?",
               "tools": ["query_database", "lookup_cve"], "may_use": ["search_web"],
-              "must": ["CVE-2023-34362", "MOVEit", "SQL injection", "https://nvd"]}]},
+              "must": ["CVE-2023-34362", "MOVEit", "SQL[ -]injection", "https://nvd"]}]},
   {"id": "not-in-policies", "batch": 2, "covers": "failed policy search",
    "turns": [{"ask": "What do our policies require for quantum key distribution?", "tools": ["search_policies"],
               "must": ["not (cover|mention|address|contain|specif)|no (policy|polic|rule|requirement|information|mention)|n.t (cover|mention|address|contain)"]}]},
